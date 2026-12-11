@@ -79,9 +79,7 @@ describe("D-Bus connection", () => {
       let phase = 0;
       sock.on("data", (d) => {
         buf = Buffer.concat([buf, d]);
-        if (phase === 0 && buf.includes("AUTH EXTERNAL\r\n")) { auth = buf.toString("latin1").replace(/^\0/, "").split("\r\n")[0]!; buf = Buffer.alloc(0); sock.write("DATA\r\n"); phase = 0.5; }
-        else if (phase === 0.5 && buf.includes("DATA\r\n")) { buf = Buffer.alloc(0); sock.write("OK 00112233445566778899aabbccddeeff\r\n"); phase = 1; }
-        else if (phase === 1 && buf.includes("BEGIN\r\n")) { buf = buf.subarray(buf.indexOf("BEGIN\r\n") + 7); phase = 2; }
+        if (phase === 0 && buf.includes("BEGIN\r\n")) { auth = buf.toString("latin1").replace(/^\0/, "").split("\r\n").slice(0, 3).join("|"); buf = buf.subarray(buf.indexOf("BEGIN\r\n") + 7); sock.write("DATA\r\nOK 00112233445566778899aabbccddeeff\r\nAGREE_UNIX_FD\r\n"); phase = 2; }
         if (phase === 2) {
           const t = takeMessage(buf);
           if (!t) return;
@@ -97,7 +95,7 @@ describe("D-Bus connection", () => {
       assert.deepEqual(r, ["hello world"]);
       c.close();
     });
-    assert.equal(auth, "AUTH EXTERNAL");
+    assert.equal(auth, "AUTH EXTERNAL|DATA|NEGOTIATE_UNIX_FD");
   });
 
   it("turns an error reply into a REMOTE error with the name", async () => {
@@ -105,9 +103,7 @@ describe("D-Bus connection", () => {
       let buf = Buffer.alloc(0), phase = 0;
       sock.on("data", (d) => {
         buf = Buffer.concat([buf, d]);
-        if (phase === 0 && buf.includes("AUTH EXTERNAL\r\n")) { buf = Buffer.alloc(0); sock.write("DATA\r\n"); phase = 0.5; }
-        else if (phase === 0.5 && buf.includes("DATA\r\n")) { buf = Buffer.alloc(0); sock.write("OK 00\r\n"); phase = 1; }
-        else if (phase === 1 && buf.includes("BEGIN\r\n")) { buf = buf.subarray(buf.indexOf("BEGIN\r\n") + 7); phase = 2; }
+        if (phase === 0 && buf.includes("BEGIN\r\n")) { buf = buf.subarray(buf.indexOf("BEGIN\r\n") + 7); sock.write("DATA\r\nOK 00\r\nAGREE_UNIX_FD\r\n"); phase = 2; }
         if (phase === 2) { const t = takeMessage(buf); if (t) { buf = Buffer.from(t.rest); sock.write(buildMessage(3, 9, { replySerial: t.msg.serial, errorName: "org.freedesktop.systemd1.NoSuchUnit" }, "s", ["Unit x.service not found."])); } }
       });
     }, async (path) => {
