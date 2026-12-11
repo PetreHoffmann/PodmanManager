@@ -39,6 +39,8 @@ export interface QuadletResult {
   unit: string;
   activeState: string;
   changed: boolean;
+  /** systemd was still working when the agent stopped waiting */
+  pending?: boolean;
 }
 
 const MANAGER = { destination: "org.freedesktop.systemd1", path: "/org/freedesktop/systemd1", iface: "org.freedesktop.systemd1.Manager" };
@@ -55,6 +57,7 @@ export interface SystemdControlOptions {
   /** how long to wait for systemd to finish a start, stop or restart */
   waitMs?: number;
   pollMs?: number;
+  log?: { info(m: string): void; error(m: string): void };
 }
 
 export class SystemdControl {
@@ -115,35 +118,45 @@ export class SystemdControl {
     return this.withConn(async (c) => (await this.listAll(c)).filter((u) => !ex.has(u.unit)).map(({ objectPath: _p, ...u }) => u));
   }
 
-  /** Whether the unit is a controllable Quadlet container unit. */
+  /** Whether the unit is a controllable Quadlet container unit (made from a `.container` file, not excluded). One connection, two calls. */
   async manages(unit: string): Promise<boolean> {
     if (!UNIT_RE.test(unit)) return false;
-    return (await this.list()).some((u) => u.unit === unit);
+    if ((await this.excludedSet()).has(unit)) return false;
+    return this.withConn(async (c) => (await this.unitProps(c, unit)).props.SourcePath!.endsWith(".container"));
   }
 
   async act(unit: string, action: QuadletAction): Promise<QuadletResult> {
     if (!UNIT_RE.test(unit)) throw new PodmanError("INVALID_PARAM", "Invalid unit name");
-    const ex = await this.excludedSet();
+    if ((await this.excludedSet()).has(unit)) throw new PodmanError("UNIT_PROTECTED", "This unit runs the agent itself (or the master it updates) and is not controlled here", 409);
+    const t0 = Date.now();
+    const took = () => `${Date.now() - t0} ms`;
     return this.withConn(async (c) => {
-      const u = (await this.listAll(c)).find((x) => x.unit === unit);
-      if (!u) throw new PodmanError("UNIT_NOT_FOUND", "No Quadlet container unit with this name", 404);
-      if (ex.has(unit)) throw new PodmanError("UNIT_PROTECTED", "This unit runs the agent itself (or the master it updates) and is not controlled here", 409);
-      const was = u.activeState;
+      const { props } = await this.unitProps(c, unit);
+      if (!props.SourcePath!.endsWith(".container")) throw new PodmanError("UNIT_NOT_FOUND", "No Quadlet container unit with this name", 404);
+      const was = props.ActiveState || "unknown";
       const running = was === "active" || was === "activating" || was === "reloading";
       if (action === "start" && running) return { unit, activeState: was, changed: false };
       if (action === "stop" && !running && was !== "deactivating") return { unit, activeState: was, changed: false };
       const method = action === "start" ? "StartUnit" : action === "stop" ? "StopUnit" : "RestartUnit";
       await c.call({ ...MANAGER, member: method, signature: "ss", args: [unit, "replace"] });
+      this.o.log?.info(`quadlet ${unit} ${action}: queued after ${took()} (was ${was})`);
       // wait until systemd has no job left for the unit (a start of a container can include pulling the image)
       const deadline = Date.now() + (this.o.waitMs ?? 60_000);
+      let pending = false;
       for (;;) {
         const [jobs] = await c.call({ ...MANAGER, member: "ListJobs" });
-        const pending = (Array.isArray(jobs) ? jobs : []).some((j) => Array.isArray(j) && j[1] === unit);
-        if (!pending) break;
-        if (Date.now() >= deadline) throw new PodmanError("PODMAN_TIMEOUT", `systemd is still working on ${unit} (it may take longer, check the state later)`);
+        const busy = (Array.isArray(jobs) ? jobs : []).some((j) => Array.isArray(j) && j[1] === unit);
+        if (!busy) break;
+        if (Date.now() >= deadline) {
+          pending = true;
+          break;
+        }
         await sleep(this.o.pollMs ?? 500);
       }
       const now = (await this.unitProps(c, unit)).props.ActiveState || "unknown";
+      this.o.log?.info(`quadlet ${unit} ${action}: ${pending ? "still running" : "finished"} after ${took()}, state ${now}`);
+      // systemd is still working (a slow stop or start): not an error, the caller sees the state in between
+      if (pending) return { unit, activeState: now, changed: true, pending: true };
       if (action !== "stop" && now !== "active") throw new PodmanError("UNIT_FAILED", `${unit} is "${now}" after ${action} (see journalctl --user -u ${unit})`, 409);
       if (action === "stop" && now !== "inactive" && now !== "failed") throw new PodmanError("UNIT_FAILED", `${unit} is "${now}" after stop`, 409);
       return { unit, activeState: now, changed: true };

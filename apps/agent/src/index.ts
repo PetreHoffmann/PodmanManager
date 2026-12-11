@@ -48,7 +48,7 @@ podman.imageGuard = async () => (await Promise.all([selfUpdater.ownImageId(), pe
 // Quadlet containers are started, stopped and restarted through systemd; off unless SYSTEMD_CONTROL is set
 const sd = loadSystemdSettings();
 const systemd = sd.enabled
-  ? new SystemdControl({ socketPath: sd.socket, excluded: async () => [(await selfUpdater.ownUnit()) ?? "", cfg.updateUnit ? `${cfg.updateUnit}.service` : ""].filter((u) => u !== "") })
+  ? new SystemdControl({ log, socketPath: sd.socket, excluded: async () => [(await selfUpdater.ownUnit()) ?? "", cfg.updateUnit ? `${cfg.updateUnit}.service` : ""].filter((u) => u !== "") })
   : undefined;
 podman.systemd = systemd;
 const server = createAgentServer(cfg, podman, log, logs, selfUpdater, peerUpdater, systemd);

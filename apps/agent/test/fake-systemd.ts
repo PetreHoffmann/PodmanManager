@@ -35,6 +35,7 @@ export async function startFakeSystemd(units: FakeUnit[]): Promise<FakeSystemd> 
   const dir = mkdtempSync(join(tmpdir(), "fake-systemd-"));
   const socketPath = join(dir, "private");
   const state: FakeSystemd = { socketPath, units: new Map(units.map((u) => [u.name, { ...u }])), calls: [], jobPolls: 2, uids: [], close: async () => undefined };
+  const ghosts = new Map<string, string>();
   const byObj = () => new Map([...state.units.values()].map((u) => [objPath(u.name), u]));
   let busy: { unit: string; left: number } | null = null;
   const sockets: import("node:net").Socket[] = [];
@@ -74,10 +75,12 @@ export async function startFakeSystemd(units: FakeUnit[]): Promise<FakeSystemd> 
           if (msg.member === "ListUnitFiles") {
             reply(msg, "a(ss)", [[...state.units.values()].map((u) => [`/run/user/1002/systemd/generator/${u.name}`, "generated"] as DBusValue)]);
           } else if (msg.member === "LoadUnit") {
-            if (!state.units.has(arg0)) error(msg, "org.freedesktop.systemd1.NoSuchUnit", `Unit ${arg0} not found.`);
-            else reply(msg, "o", [objPath(arg0)]);
+            // like systemd: an unknown name still gives a (not-found) unit object
+            if (!state.units.has(arg0)) ghosts.set(objPath(arg0), arg0);
+            reply(msg, "o", [objPath(arg0)]);
           } else if (msg.member === "GetAll" && msg.iface === "org.freedesktop.DBus.Properties") {
-            const u = byObj().get(msg.path ?? "");
+            const ghost = ghosts.get(msg.path ?? "");
+            const u = byObj().get(msg.path ?? "") ?? (ghost ? { name: ghost, source: "", state: "inactive" } : undefined);
             if (!u) error(msg, "org.freedesktop.DBus.Error.UnknownObject", "no such object");
             else reply(msg, "a{sv}", [{
               ActiveState: { variant: u.state, sig: "s" }, SubState: { variant: u.state === "active" ? "running" : "dead", sig: "s" },

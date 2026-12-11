@@ -71,7 +71,7 @@ export function agentPodDelete(t: AgentTarget, id: string) {
 /** Quadlet container units of the host (needs SYSTEMD_CONTROL on the agent; otherwise 403, older agents 404). */
 export const agentQuadlet = (t: AgentTarget) => call<QuadletUnit[]>(t, "GET", "/api/v1/quadlet", cfg().agentTimeoutSec);
 /** Starts, stops or restarts a Quadlet unit through systemd. */
-export const agentQuadletAction = (t: AgentTarget, unit: string, action: ContainerAction) => call<{ action: string; unit: string; activeState: string; changed: boolean }>(t, "POST", `/api/v1/quadlet/${encodeURIComponent(unit)}/${action}`, cfg().actionTimeoutSec);
+export const agentQuadletAction = (t: AgentTarget, unit: string, action: ContainerAction) => call<{ action: string; unit: string; activeState: string; changed: boolean; pending?: boolean }>(t, "POST", `/api/v1/quadlet/${encodeURIComponent(unit)}/${action}`, cfg().actionTimeoutSec);
 /** Runs one command in a container (needs EXEC_ENABLED on the agent); the agent validates the request again and limits time and output. */
 export const agentExec = (t: AgentTarget, id: string, request: unknown) => call<ExecResult>(t, "POST", `/api/v1/containers/${id}/exec`, 90, request);
 /** Settings of a container as the create form knows them (read-only); contains environment values, so administrators only. */
