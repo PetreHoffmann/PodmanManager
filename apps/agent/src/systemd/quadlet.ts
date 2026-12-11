@@ -90,7 +90,14 @@ export class SystemdControl {
 
   /** Every unit generated from a `.container` file (including the excluded ones, which are flagged). */
   private async listAll(c: DBusConnection): Promise<(QuadletUnit & { objectPath: string })[]> {
-    const [files] = await c.call({ ...MANAGER, member: "ListUnitFiles" });
+    // only the generated units: the full ListUnitFiles reply is large and real systemd did not answer it in time
+    let files: unknown;
+    try {
+      [files] = await c.call({ ...MANAGER, member: "ListUnitFilesByPatterns", signature: "asas", args: [["generated"], ["*.service"]] });
+    } catch (e) {
+      if (!(e instanceof DBusError) || e.code !== "REMOTE" || !/UnknownMethod/.test(e.remote ?? "")) throw e;
+      [files] = await c.call({ ...MANAGER, member: "ListUnitFiles" });
+    }
     const out: (QuadletUnit & { objectPath: string })[] = [];
     for (const f of Array.isArray(files) ? files : []) {
       const [path, state] = Array.isArray(f) ? f : [];

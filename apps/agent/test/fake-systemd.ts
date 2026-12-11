@@ -71,8 +71,9 @@ export async function startFakeSystemd(units: FakeUnit[]): Promise<FakeSystemd> 
           const msg = t.msg;
           if (msg.type !== 1) continue;
           const arg0 = typeof msg.body[0] === "string" ? msg.body[0] : "";
-          state.calls.push(msg.member === "GetAll" ? `GetAll ${arg0}` : msg.member === "ListJobs" || msg.member === "ListUnitFiles" ? String(msg.member) : `${msg.member} ${arg0}`);
-          if (msg.member === "ListUnitFiles") {
+          state.calls.push(msg.member === "GetAll" ? `GetAll ${arg0}` : msg.member === "ListJobs" || msg.member === "ListUnitFilesByPatterns" ? String(msg.member) : `${msg.member} ${arg0}`);
+          if (msg.member === "ListUnitFilesByPatterns") {
+            if (JSON.stringify(msg.body) !== JSON.stringify([["generated"], ["*.service"]])) { error(msg, "org.freedesktop.DBus.Error.InvalidArgs", "bad arguments"); continue; }
             reply(msg, "a(ss)", [[...state.units.values()].map((u) => [`/run/user/1002/systemd/generator/${u.name}`, "generated"] as DBusValue)]);
           } else if (msg.member === "LoadUnit") {
             // like systemd: an unknown name still gives a (not-found) unit object

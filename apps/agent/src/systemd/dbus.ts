@@ -148,6 +148,13 @@ class Writer {
     for (const x of b) this.bytes.push(x);
     this.bytes.push(0);
   }
+  strArray(a: string[]): void {
+    this.u32(0);
+    const at = this.bytes.length - 4;
+    for (const x of a) this.str(x);
+    const n = this.bytes.length - at - 4;
+    this.bytes[at] = n & 0xff; this.bytes[at + 1] = (n >>> 8) & 0xff; this.bytes[at + 2] = (n >>> 16) & 0xff; this.bytes[at + 3] = (n >>> 24) & 0xff;
+  }
   sig(s: string): void {
     this.u8(s.length);
     for (const c of s) this.bytes.push(c.charCodeAt(0));
@@ -161,18 +168,19 @@ export interface CallSpec {
   path: string;
   iface: string;
   member: string;
-  /** signature of the arguments: only "s" and "o" are supported */
+  /** signature of the arguments: "s", "o" and "as" are supported */
   signature?: string;
-  args?: string[];
+  args?: (string | string[])[];
 }
 
 /** One little-endian method-call message. */
 export function buildCall(serial: number, c: CallSpec): Buffer {
   const sig = c.signature ?? "";
   const args = c.args ?? [];
-  if (sig.length !== args.length || /[^so]/.test(sig)) throw new DBusError("PROTOCOL", "only string arguments are supported");
+  const types = sig.match(/as|[so]/g) ?? [];
+  if (types.join("") !== sig || types.length !== args.length) throw new DBusError("PROTOCOL", "only string arguments are supported");
   const body = new Writer();
-  for (const a of args) body.str(a);
+  types.forEach((t, i) => (t === "as" ? body.strArray(args[i] as string[]) : body.str(args[i] as string)));
   const f = new Writer();
   const field = (code: number, vsig: string, write: (w: Writer) => void) => {
     f.align(8);
