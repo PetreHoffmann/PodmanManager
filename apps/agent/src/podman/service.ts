@@ -1,6 +1,7 @@
 import type { ContainerAction, ContainerInfo, ContainerStatsRaw, StatsReport, ImageDeleteResult, ImageInfo, ImagePruneResult, LogLine, NetworkInfo, PodInfo, PodLogs, RemoveResult, StorageInfo, VolumeInfo } from "../../../../shared/types/index.js";
 import { PodmanClient, PodmanError, TOO_LARGE_MESSAGE, type PodmanResponse } from "./client.js";
 import { parseLogStream } from "./logs.js";
+import type { SystemdControl } from "../systemd/quadlet.js";
 import { clip, demux, EXEC_MAX_OUTPUT, type ExecRequest, type ExecResult } from "./exec.js";
 import { mapContainerConfig, type ContainerConfig } from "./config.js";
 import { libpodPodSpec, libpodSpec, type CreatePodRequest, type CreateRequest } from "./create.js";
@@ -418,11 +419,17 @@ export class PodmanService {
     return parseLogStream(res.body, tail);
   }
 
+  /** Control of Quadlet containers through systemd (set by the agent when SYSTEMD_CONTROL is on). */
+  systemd?: SystemdControl;
+
   async act(id: string, action: ContainerAction): Promise<{ changed: boolean; container: ContainerInfo }> {
     this.assertId(id);
     await this.client.checkSocket();
     const t = this.stopTimeoutSec;
     const lp = await this.libpod();
+    const before = await this.inspect(id).catch(() => null);
+    // a container that a Quadlet unit runs: systemd starts, stops and restarts the unit (the container is deleted when it stops)
+    if (this.systemd && before?.systemdUnit && (await this.systemd.manages(before.systemdUnit))) return this.actViaSystemd(id, before, before.systemdUnit, action);
     if (action === "restart") {
       const unit = await this.quadletUnit(id);
       if (unit) return this.restartViaSystemd(id, unit);
@@ -438,7 +445,35 @@ export class PodmanService {
     if (res.status !== 204 && res.status !== 304) {
       throw new PodmanError("PODMAN_API_ERROR", upstreamMessage(res), res.status);
     }
-    return { changed: res.status === 204, container: await this.inspect(id) };
+    try {
+      return { changed: res.status === 204, container: await this.inspect(id) };
+    } catch (e) {
+      // a container created with --rm (Quadlet) is gone as soon as it has stopped: that is the result, not an error
+      if (action === "stop" && before && e instanceof PodmanError && e.code === "CONTAINER_NOT_FOUND") return { changed: res.status === 204, container: { ...before, state: "exited", status: "exited" } };
+      throw e;
+    }
+  }
+
+  private async actViaSystemd(id: string, before: ContainerInfo, unit: string, action: ContainerAction): Promise<{ changed: boolean; container: ContainerInfo }> {
+    const r = await this.systemd!.act(unit, action);
+    if (action === "stop") return { changed: r.changed, container: { ...before, state: "exited", status: "exited" } };
+    const nid = await this.waitUnitContainer(unit, 20_000);
+    return { changed: r.changed, container: nid ? await this.inspect(nid) : { ...before, state: "running", status: "running" } };
+  }
+
+  /** Id of the running container of a systemd unit (label PODMAN_SYSTEMD_UNIT), waiting up to `ms` for it to appear. */
+  private async waitUnitContainer(unit: string, ms: number): Promise<string | null> {
+    const lp = await this.libpod();
+    const filters = encodeURIComponent(JSON.stringify({ label: [`PODMAN_SYSTEMD_UNIT=${unit}`], status: ["running"] }));
+    const deadline = Date.now() + ms;
+    for (;;) {
+      const r = await this.client.call("GET", `${lp}/containers/json?filters=${filters}`);
+      const arr = r.status === 200 ? json(r) : [];
+      const nid = Array.isArray(arr) ? str(rec(arr[0]).Id) : "";
+      if (/^[a-f0-9]{64}$/.test(nid)) return nid;
+      if (Date.now() >= deadline) return null;
+      await new Promise((ok) => setTimeout(ok, 500));
+    }
   }
 
   /**

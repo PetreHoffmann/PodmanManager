@@ -2,6 +2,7 @@ import type { ApiResponse, AppLogLine, ContainerAction } from "../../../../share
 import { PodmanError } from "../podman/client.js";
 import { IMAGE_RE, parseCreatePodRequest, parseCreateRequest } from "../podman/create.js";
 import { parseExecRequest } from "../podman/exec.js";
+import { UNIT_RE, type QuadletAction, type SystemdControl } from "../systemd/quadlet.js";
 import type { ExecSettings } from "../config/config.js";
 import { isValidContainerId, isValidPodId, type PodmanService } from "../podman/service.js";
 import { collectHealth } from "../services/health.js";
@@ -37,6 +38,8 @@ export interface HandlerDeps {
   peer?: PeerUpdater;
   /** running commands in containers (off by default) */
   exec?: ExecSettings;
+  /** control of Quadlet containers through systemd (off unless SYSTEMD_CONTROL is set) */
+  systemd?: SystemdControl;
   /** real name of the host (the in-process agent of the master runs in a container, where the host name is the container id) */
   hostName?: () => Promise<string | undefined>;
 }
@@ -64,7 +67,15 @@ function statusFor(e: PodmanError): number {
     case "CONTAINER_RUNNING":
     case "CONTAINER_PROTECTED":
     case "POD_RUNNING":
+    case "UNIT_PROTECTED":
+    case "UNIT_FAILED":
       return 409;
+    case "SYSTEMD_DISABLED":
+      return 403;
+    case "UNIT_NOT_FOUND":
+      return 404;
+    case "SYSTEMD_UNAVAILABLE":
+      return 503;
     case "INVALID_PARAM":
       return 400;
     case "SOCKET_MISSING":
@@ -90,7 +101,7 @@ export function createAgentHandler(deps: HandlerDeps): AgentHandler {
 
     if (route.length === 1 && route[0] === "health") {
       if (method !== "GET") return failR(405, "METHOD_NOT_ALLOWED", "Method not allowed", { Allow: "GET" });
-      return reply(200, { ok: true, data: await collectHealth(deps.agentId, podman, await deps.hostName?.().catch(() => undefined), deps.exec?.enabled === true) });
+      return reply(200, { ok: true, data: await collectHealth(deps.agentId, podman, await deps.hostName?.().catch(() => undefined), deps.exec?.enabled === true, deps.systemd !== undefined) });
     }
 
     if (route.length === 2 && route[0] === "agent" && route[1] === "logs") {
@@ -211,6 +222,24 @@ export function createAgentHandler(deps: HandlerDeps): AgentHandler {
         const r = await podman.podAct(pid, paction as ContainerAction);
         log.info(`pod ${pid.slice(0, 12)} ${paction} changed=${r.changed}`);
         return reply(200, { ok: true, data: { action: paction, ...r } });
+      }
+      return failR(404, "NOT_FOUND", "Not found");
+    }
+
+    if (route[0] === "quadlet") {
+      if (!deps.systemd) return failR(403, "SYSTEMD_DISABLED", "Controlling Quadlet containers through systemd is switched off on this host (SYSTEMD_CONTROL)");
+      if (route.length === 1) {
+        if (method !== "GET") return failR(405, "METHOD_NOT_ALLOWED", "Method not allowed", { Allow: "GET" });
+        return reply(200, { ok: true, data: await deps.systemd.list() });
+      }
+      const unit = route[1] ?? "";
+      const qaction = route[2] ?? "";
+      if (route.length === 3 && ["start", "stop", "restart"].includes(qaction)) {
+        if (method !== "POST") return failR(405, "METHOD_NOT_ALLOWED", "Method not allowed", { Allow: "POST" });
+        if (!UNIT_RE.test(unit)) return failR(400, "INVALID_PARAM", "Invalid unit name");
+        const r = await deps.systemd.act(unit, qaction as QuadletAction);
+        log.info(`quadlet unit ${unit} ${qaction} changed=${r.changed} state=${r.activeState}`);
+        return reply(200, { ok: true, data: { action: qaction, ...r } });
       }
       return failR(404, "NOT_FOUND", "Not found");
     }

@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { ApiResponse } from "../../../../shared/types/index.js";
 import type { AgentConfig } from "../config/config.js";
 import { FailureLimiter, verifyToken } from "../auth/auth.js";
+import type { SystemdControl } from "../systemd/quadlet.js";
 import { createAgentHandler, type Logger } from "./handler.js";
 import type { LogBuffer } from "../logbuffer.js";
 import type { PodmanService } from "../podman/service.js";
@@ -46,9 +47,9 @@ function readBody(req: IncomingMessage, limit: number): Promise<{ ok: boolean; t
   });
 }
 
-export function createAgentServer(cfg: AgentConfig, podman: PodmanService, log: Logger, logs?: LogBuffer, updater?: SelfUpdater, peer?: PeerUpdater): Server {
+export function createAgentServer(cfg: AgentConfig, podman: PodmanService, log: Logger, logs?: LogBuffer, updater?: SelfUpdater, peer?: PeerUpdater, systemd?: SystemdControl): Server {
   const limiter = new FailureLimiter(cfg.rateLimitMax, cfg.rateLimitWindowMs);
-  const handle = createAgentHandler({ agentId: cfg.agentId, podman, log, logs, updater, peer, exec: cfg.exec });
+  const handle = createAgentHandler({ agentId: cfg.agentId, podman, log, logs, updater, peer, exec: cfg.exec, systemd });
 
   const server = createServer(async (req, res) => {
     try {

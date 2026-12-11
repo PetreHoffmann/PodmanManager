@@ -26,7 +26,7 @@ function readBuildVersion(): string | null {
 
 export const AGENT_VERSION = resolveVersion(process.env, readBuildVersion());
 
-export async function collectHealth(agentId: string, podman: PodmanService, hostName?: string, execEnabled = false): Promise<HealthInfo> {
+export async function collectHealth(agentId: string, podman: PodmanService, hostName?: string, execEnabled = false, systemdControl = false): Promise<HealthInfo> {
   const info: HealthInfo = {
     agentId,
     agentVersion: AGENT_VERSION,
@@ -37,6 +37,7 @@ export async function collectHealth(agentId: string, podman: PodmanService, host
     apiStatus: "unknown",
     agentStatus: "ok",
     execEnabled,
+    systemdControl,
   };
   try {
     await podman.ping();
