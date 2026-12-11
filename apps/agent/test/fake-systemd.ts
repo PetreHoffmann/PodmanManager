@@ -26,6 +26,8 @@ export interface FakeSystemd {
   /** ListJobs answers "busy" this many times after a start, stop or restart */
   jobPolls: number;
   uids: string[];
+  /** the first N connections never answer a call */
+  silent: number;
   close(): Promise<void>;
 }
 
@@ -34,13 +36,14 @@ const objPath = (name: string) => `/org/freedesktop/systemd1/unit/${name.replace
 export async function startFakeSystemd(units: FakeUnit[]): Promise<FakeSystemd> {
   const dir = mkdtempSync(join(tmpdir(), "fake-systemd-"));
   const socketPath = join(dir, "private");
-  const state: FakeSystemd = { socketPath, units: new Map(units.map((u) => [u.name, { ...u }])), calls: [], jobPolls: 2, uids: [], close: async () => undefined };
+  const state: FakeSystemd = { socketPath, units: new Map(units.map((u) => [u.name, { ...u }])), calls: [], jobPolls: 2, uids: [], silent: 0, close: async () => undefined };
   const ghosts = new Map<string, string>();
   const byObj = () => new Map([...state.units.values()].map((u) => [objPath(u.name), u]));
   let busy: { unit: string; left: number } | null = null;
   const sockets: import("node:net").Socket[] = [];
   const server: Server = createServer((sock) => {
     sockets.push(sock);
+    const mute = state.silent-- > 0;
     let phase: "auth" | "begin" | "msg" = "auth";
     let buf = Buffer.alloc(0);
     let serial = 100;
@@ -50,26 +53,19 @@ export async function startFakeSystemd(units: FakeUnit[]): Promise<FakeSystemd> 
       buf = Buffer.concat([buf, d]);
       for (;;) {
         if (phase === "auth") {
-          const i = buf.indexOf("\r\n");
-          if (i < 0) return;
-          const line = buf.subarray(0, i).toString("latin1").replace(/^\0/, "");
-          buf = buf.subarray(i + 2);
-          if (line === "AUTH EXTERNAL") { sock.write("DATA\r\n"); continue; }
-          if (line !== "DATA") { sock.write("REJECTED EXTERNAL\r\n"); return; }
-          state.uids.push("peer");
-          sock.write("OK 0123456789abcdef0123456789abcdef\r\n");
-          phase = "begin";
-        } else if (phase === "begin") {
           const i = buf.indexOf("BEGIN\r\n");
           if (i < 0) return;
+          if (!buf.toString("latin1").startsWith("\0AUTH EXTERNAL\r\nDATA\r\n")) { sock.write("REJECTED EXTERNAL\r\n"); return; }
           buf = buf.subarray(i + 7);
+          state.uids.push("peer");
+          sock.write("DATA\r\nOK 0123456789abcdef0123456789abcdef\r\nAGREE_UNIX_FD\r\n");
           phase = "msg";
         } else {
           const t = takeMessage(buf);
           if (!t) return;
           buf = Buffer.from(t.rest);
           const msg = t.msg;
-          if (msg.type !== 1) continue;
+          if (msg.type !== 1 || mute) continue;
           const arg0 = typeof msg.body[0] === "string" ? msg.body[0] : "";
           state.calls.push(msg.member === "GetAll" ? `GetAll ${arg0}` : msg.member === "ListJobs" || msg.member === "ListUnitFilesByPatterns" ? String(msg.member) : `${msg.member} ${arg0}`);
           if (msg.member === "ListUnitFilesByPatterns") {

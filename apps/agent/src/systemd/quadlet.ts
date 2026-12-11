@@ -63,11 +63,22 @@ export interface SystemdControlOptions {
 export class SystemdControl {
   constructor(private readonly o: SystemdControlOptions) {}
 
-  private async withConn<T>(f: (c: DBusConnection) => Promise<T>): Promise<T> {
+  /** `retries`: only for read-only work; a call systemd never answers is tried again on a fresh connection (with a shorter timeout). */
+  private async withConn<T>(f: (c: DBusConnection) => Promise<T>, retries = 0): Promise<T> {
     let c: DBusConnection | undefined;
     try {
-      c = await DBusConnection.open({ socketPath: this.o.socketPath, uid: this.o.uid, timeoutMs: this.o.timeoutMs ?? 30_000 });
-      return await f(c);
+      const timeoutMs = this.o.timeoutMs ?? (retries > 0 ? 8_000 : 30_000);
+      for (let attempt = 0; ; attempt++) {
+        try {
+          c = await DBusConnection.open({ socketPath: this.o.socketPath, uid: this.o.uid, timeoutMs });
+          return await f(c);
+        } catch (e) {
+          if (attempt >= retries || !(e instanceof DBusError) || e.code !== "TIMEOUT") throw e;
+          this.o.log?.error(`systemd did not answer (${e.message}), trying again`);
+          c?.close();
+          c = undefined;
+        }
+      }
     } catch (e) {
       if (e instanceof DBusError) {
         if (e.code === "TIMEOUT") throw new PodmanError("PODMAN_TIMEOUT", `systemd did not answer in time (${e.message})`);
@@ -122,14 +133,14 @@ export class SystemdControl {
   /** The Quadlet container units that may be controlled. */
   async list(): Promise<QuadletUnit[]> {
     const ex = await this.excludedSet();
-    return this.withConn(async (c) => (await this.listAll(c)).filter((u) => !ex.has(u.unit)).map(({ objectPath: _p, ...u }) => u));
+    return this.withConn(async (c) => (await this.listAll(c)).filter((u) => !ex.has(u.unit)).map(({ objectPath: _p, ...u }) => u), 2);
   }
 
   /** Whether the unit is a controllable Quadlet container unit (made from a `.container` file, not excluded). One connection, two calls. */
   async manages(unit: string): Promise<boolean> {
     if (!UNIT_RE.test(unit)) return false;
     if ((await this.excludedSet()).has(unit)) return false;
-    return this.withConn(async (c) => (await this.unitProps(c, unit)).props.SourcePath!.endsWith(".container"));
+    return this.withConn(async (c) => (await this.unitProps(c, unit)).props.SourcePath!.endsWith(".container"), 2);
   }
 
   async act(unit: string, action: QuadletAction): Promise<QuadletResult> {
@@ -137,8 +148,8 @@ export class SystemdControl {
     if ((await this.excludedSet()).has(unit)) throw new PodmanError("UNIT_PROTECTED", "This unit runs the agent itself (or the master it updates) and is not controlled here", 409);
     const t0 = Date.now();
     const took = () => `${Date.now() - t0} ms`;
+    const { props } = await this.withConn((c) => this.unitProps(c, unit), 2);
     return this.withConn(async (c) => {
-      const { props } = await this.unitProps(c, unit);
       if (!props.SourcePath!.endsWith(".container")) throw new PodmanError("UNIT_NOT_FOUND", "No Quadlet container unit with this name", 404);
       const was = props.ActiveState || "unknown";
       const running = was === "active" || was === "activating" || was === "reloading";

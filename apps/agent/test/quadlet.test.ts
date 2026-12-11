@@ -34,6 +34,15 @@ describe("Quadlet units through systemd", () => {
     } finally { await f.close(); }
   });
 
+  it("asks again on a fresh connection when systemd does not answer a read call", async () => {
+    const f = await startFakeSystemd(units());
+    f.silent = 1;
+    try {
+      const c = new SystemdControl({ socketPath: f.socketPath, uid: 1002, timeoutMs: 300, excluded: async () => [] });
+      assert.equal(await c.manages("luna.service"), true);
+    } finally { await f.close(); }
+  });
+
   it("starts an inactive unit and waits for the job; a unit that is already running is left alone", async () => {
     const f = await startFakeSystemd(units());
     try {

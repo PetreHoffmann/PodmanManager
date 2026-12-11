@@ -189,8 +189,8 @@ export function buildCall(serial: number, c: CallSpec): Buffer {
     write(f);
   };
   field(1, "o", (w) => w.str(c.path));
-  field(2, "s", (w) => w.str(c.iface));
   field(3, "s", (w) => w.str(c.member));
+  field(2, "s", (w) => w.str(c.iface));
   if (c.destination) field(6, "s", (w) => w.str(c.destination!));
   if (sig) field(8, "g", (w) => w.sig(sig));
   const head = Buffer.alloc(16);
@@ -388,11 +388,11 @@ export class DBusConnection {
     this.sock.destroy();
   }
 
-  /** Same handshake as sd-bus/busctl: "AUTH EXTERNAL" (credentials come from the socket), "DATA", then "BEGIN". */
+  /** Same handshake as systemctl/sd-bus: everything in one write, then wait for OK (and the answer to NEGOTIATE_UNIX_FD). */
   private authenticate(_uid: number): Promise<void> {
     return new Promise((resolve, reject) => {
       let text = "";
-      let sentData = false;
+      let ok = false;
       const t = setTimeout(() => done(new DBusError("TIMEOUT", `systemd did not answer the authentication${text ? ` (${JSON.stringify(text.slice(0, 60))})` : ""}`)), this.timeoutMs);
       const done = (e?: DBusError) => {
         clearTimeout(t);
@@ -407,19 +407,18 @@ export class DBusConnection {
           if (nl < 0) return;
           const line = text.slice(0, nl);
           text = text.slice(nl + 2);
-          if (line.startsWith("DATA") && !sentData) {
-            sentData = true;
-            this.sock.write("DATA\r\n");
-          } else if (line.startsWith("OK")) {
-            // whatever followed the OK line already belongs to the message stream
+          if (line.startsWith("DATA")) continue;
+          if (line.startsWith("OK")) { ok = true; continue; }
+          if (ok && (line.startsWith("AGREE_UNIX_FD") || line.startsWith("ERROR"))) {
+            // whatever follows belongs to the message stream
             this.buf = Buffer.from(text, "latin1");
-            this.sock.write("BEGIN\r\n");
             return done();
-          } else return done(new DBusError("AUTH", `systemd refused the connection (${line.slice(0, 40)})`));
+          }
+          return done(new DBusError("AUTH", `systemd refused the connection (${line.slice(0, 40)})`));
         }
       };
       this.sock.on("data", onData);
-      this.sock.write(Buffer.concat([Buffer.from([0]), Buffer.from("AUTH EXTERNAL\r\n", "ascii")]));
+      this.sock.write(Buffer.concat([Buffer.from([0]), Buffer.from("AUTH EXTERNAL\r\nDATA\r\nNEGOTIATE_UNIX_FD\r\nBEGIN\r\n", "ascii")]));
     });
   }
 
