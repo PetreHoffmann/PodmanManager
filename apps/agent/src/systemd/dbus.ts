@@ -345,6 +345,7 @@ export class DBusConnection {
   private failure: ((e: DBusError) => void) | null = null;
   private closed = false;
   private rx = 0;
+  private seen: string[] = [];
 
   private constructor(private readonly sock: Socket, private readonly timeoutMs: number) {}
 
@@ -426,6 +427,7 @@ export class DBusConnection {
         const m = takeMessage(this.buf);
         if (!m) return;
         this.buf = Buffer.from(m.rest);
+        if (this.seen.length < 5) this.seen.push(`type ${m.msg.type} reply ${m.msg.replySerial ?? "-"} ${m.msg.member ?? m.msg.errorName ?? ""}`);
         if (this.waiter) this.waiter(m.msg);
       }
     } catch (e) {
@@ -438,7 +440,7 @@ export class DBusConnection {
     if (this.closed) return Promise.reject(new DBusError("CONNECT", "connection closed"));
     const serial = ++this.serial;
     return new Promise((resolve, reject) => {
-      const t = setTimeout(() => { this.waiter = null; this.failure = null; reject(new DBusError("TIMEOUT", `systemd did not answer ${c.member} (${this.rx} bytes received)`)); }, this.timeoutMs);
+      const t = setTimeout(() => { this.waiter = null; this.failure = null; reject(new DBusError("TIMEOUT", `systemd did not answer ${c.member} (${this.rx} bytes received${this.pendingInfo()})`)); }, this.timeoutMs);
       this.failure = (e) => { clearTimeout(t); reject(e); };
       this.waiter = (m) => {
         if (m.replySerial !== serial || (m.type !== 2 && m.type !== 3)) return; // signals and other replies
@@ -452,6 +454,17 @@ export class DBusConnection {
       };
       this.sock.write(buildCall(serial, c));
     });
+  }
+
+  /** for timeout diagnostics: what the buffered, not yet complete message looks like */
+  private pendingInfo(): string {
+    const b = this.buf;
+    const seen = this.seen.length ? `, seen: ${this.seen.join("; ")}` : "";
+    if (b.length < 16) return `${seen}${b.length ? `, ${b.length} bytes buffered: ${b.toString("hex")}` : ""}`;
+    const le = b[0] === 0x6c;
+    const body = le ? b.readUInt32LE(4) : b.readUInt32BE(4);
+    const fields = le ? b.readUInt32LE(12) : b.readUInt32BE(12);
+    return `, buffered ${b.length} of ${Math.ceil((16 + fields) / 8) * 8 + body}, type ${b[1]}, head ${b.subarray(0, 16).toString("hex")}${seen}`;
   }
 
   close(): void {
