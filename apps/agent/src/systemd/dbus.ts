@@ -345,7 +345,7 @@ export class DBusConnection {
   private failure: ((e: DBusError) => void) | null = null;
   private closed = false;
   private rx = 0;
-  private seen: string[] = [];
+  private stats = new Map<string, number>();
 
   private constructor(private readonly sock: Socket, private readonly timeoutMs: number) {}
 
@@ -427,7 +427,8 @@ export class DBusConnection {
         const m = takeMessage(this.buf);
         if (!m) return;
         this.buf = Buffer.from(m.rest);
-        if (this.seen.length < 5) this.seen.push(`type ${m.msg.type} reply ${m.msg.replySerial ?? "-"} ${m.msg.member ?? m.msg.errorName ?? ""}`);
+        const k = m.msg.type === 4 ? `signal ${m.msg.member ?? "?"}` : `type ${m.msg.type} reply ${m.msg.replySerial ?? "-"} ${m.msg.errorName ?? ""}`.trim();
+        this.stats.set(k, (this.stats.get(k) ?? 0) + 1);
         if (this.waiter) this.waiter(m.msg);
       }
     } catch (e) {
@@ -459,7 +460,7 @@ export class DBusConnection {
   /** for timeout diagnostics: what the buffered, not yet complete message looks like */
   private pendingInfo(): string {
     const b = this.buf;
-    const seen = this.seen.length ? `, seen: ${this.seen.join("; ")}` : "";
+    const seen = this.stats.size ? `, seen: ${[...this.stats].slice(0, 12).map(([k, n]) => `${k} x${n}`).join("; ")}, call serial ${this.serial}` : "";
     if (b.length < 16) return `${seen}${b.length ? `, ${b.length} bytes buffered: ${b.toString("hex")}` : ""}`;
     const le = b[0] === 0x6c;
     const body = le ? b.readUInt32LE(4) : b.readUInt32BE(4);
