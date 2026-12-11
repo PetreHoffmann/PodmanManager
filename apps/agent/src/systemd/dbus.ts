@@ -344,6 +344,7 @@ export class DBusConnection {
   private waiter: ((m: Message) => void) | null = null;
   private failure: ((e: DBusError) => void) | null = null;
   private closed = false;
+  private rx = 0;
 
   private constructor(private readonly sock: Socket, private readonly timeoutMs: number) {}
 
@@ -378,30 +379,43 @@ export class DBusConnection {
     this.sock.destroy();
   }
 
-  private authenticate(uid: number): Promise<void> {
+  /** Same handshake as sd-bus/busctl: "AUTH EXTERNAL" (credentials come from the socket), "DATA", then "BEGIN". */
+  private authenticate(_uid: number): Promise<void> {
     return new Promise((resolve, reject) => {
       let text = "";
-      const t = setTimeout(() => reject(new DBusError("TIMEOUT", "systemd did not answer the authentication")), this.timeoutMs);
+      let sentData = false;
+      const t = setTimeout(() => done(new DBusError("TIMEOUT", `systemd did not answer the authentication${text ? ` (${JSON.stringify(text.slice(0, 60))})` : ""}`)), this.timeoutMs);
+      const done = (e?: DBusError) => {
+        clearTimeout(t);
+        this.sock.off("data", onData);
+        if (e) reject(e);
+        else resolve();
+      };
       const onData = (d: Buffer) => {
         text += d.toString("latin1");
-        const nl = text.indexOf("\r\n");
-        if (nl < 0) return;
-        this.sock.off("data", onData);
-        clearTimeout(t);
-        const line = text.slice(0, nl);
-        if (!line.startsWith("OK")) return reject(new DBusError("AUTH", `systemd refused the connection (${line.slice(0, 40)})`));
-        // whatever followed the OK line already belongs to the message stream
-        this.buf = Buffer.from(text.slice(nl + 2), "latin1");
-        this.sock.write("BEGIN\r\n");
-        resolve();
+        for (;;) {
+          const nl = text.indexOf("\r\n");
+          if (nl < 0) return;
+          const line = text.slice(0, nl);
+          text = text.slice(nl + 2);
+          if (line.startsWith("DATA") && !sentData) {
+            sentData = true;
+            this.sock.write("DATA\r\n");
+          } else if (line.startsWith("OK")) {
+            // whatever followed the OK line already belongs to the message stream
+            this.buf = Buffer.from(text, "latin1");
+            this.sock.write("BEGIN\r\n");
+            return done();
+          } else return done(new DBusError("AUTH", `systemd refused the connection (${line.slice(0, 40)})`));
+        }
       };
       this.sock.on("data", onData);
-      const hex = Buffer.from(String(uid), "ascii").toString("hex");
-      this.sock.write(Buffer.concat([Buffer.from([0]), Buffer.from(`AUTH EXTERNAL ${hex}\r\n`, "ascii")]));
+      this.sock.write(Buffer.concat([Buffer.from([0]), Buffer.from("AUTH EXTERNAL\r\n", "ascii")]));
     });
   }
 
   private onData(d: Buffer): void {
+    this.rx += d.length;
     this.buf = Buffer.concat([this.buf, d]);
     this.drain();
   }
@@ -424,7 +438,7 @@ export class DBusConnection {
     if (this.closed) return Promise.reject(new DBusError("CONNECT", "connection closed"));
     const serial = ++this.serial;
     return new Promise((resolve, reject) => {
-      const t = setTimeout(() => { this.waiter = null; this.failure = null; reject(new DBusError("TIMEOUT", `systemd did not answer ${c.member}`)); }, this.timeoutMs);
+      const t = setTimeout(() => { this.waiter = null; this.failure = null; reject(new DBusError("TIMEOUT", `systemd did not answer ${c.member} (${this.rx} bytes received)`)); }, this.timeoutMs);
       this.failure = (e) => { clearTimeout(t); reject(e); };
       this.waiter = (m) => {
         if (m.replySerial !== serial || (m.type !== 2 && m.type !== 3)) return; // signals and other replies

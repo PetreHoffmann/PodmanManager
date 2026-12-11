@@ -456,6 +456,8 @@ export class PodmanService {
 
   private async actViaSystemd(id: string, before: ContainerInfo, unit: string, action: ContainerAction): Promise<{ changed: boolean; container: ContainerInfo }> {
     const r = await this.systemd!.act(unit, action);
+    // systemd is still stopping or starting it: report the state in between
+    if (r.pending) return { changed: true, container: { ...before, state: action === "stop" ? "deactivating" : "activating", status: r.activeState } };
     if (action === "stop") return { changed: r.changed, container: { ...before, state: "exited", status: "exited" } };
     const nid = await this.waitUnitContainer(unit, 20_000);
     return { changed: r.changed, container: nid ? await this.inspect(nid) : { ...before, state: "running", status: "running" } };

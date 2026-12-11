@@ -340,6 +340,7 @@ export async function quadletOpAction(agentId: number, unit: string, action: str
   const verb = t(`act.${action}` as Key);
   if (r.ok) {
     const label = statusLabel(t, r.data.activeState);
+    if (r.data.pending) return { ok: true, message: t("msg.opPending", { action: verb, state: label }) };
     return { ok: true, message: r.data.changed ? t("msg.opOk", { action: verb, state: label }) : t("msg.opNoChange", { state: label }) };
   }
   return { ok: false, message: t("msg.opFailed", { action: verb, msg: errText(t, r.code, r.message), code: r.code }) };

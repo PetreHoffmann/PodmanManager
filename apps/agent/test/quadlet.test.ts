@@ -31,7 +31,6 @@ describe("Quadlet units through systemd", () => {
       const l = await ctl(f.socketPath).list();
       assert.deepEqual(l.map((u) => [u.unit, u.name, u.activeState]), [["cockpit.service", "cockpit", "inactive"], ["luna.service", "luna", "active"]]);
       assert.equal(l[0]!.description, "Cockpit");
-      assert.deepEqual(f.uids, ["1002"]);
     } finally { await f.close(); }
   });
 
@@ -82,11 +81,23 @@ describe("Quadlet units through systemd", () => {
     } finally { await f.close(); }
   });
 
-  it("gives up waiting for a job that does not finish", async () => {
+  it("a job that does not finish in time is not an error: the state in between is reported as pending", async () => {
     const f = await startFakeSystemd([{ name: "slow.service", source: "/h/slow.container", state: "inactive" }]);
     f.jobPolls = 100000;
     try {
-      assert.equal(await code(new SystemdControl({ socketPath: f.socketPath, excluded: async () => [], pollMs: 5, waitMs: 100, timeoutMs: 2000 }).act("slow.service", "start")), "PODMAN_TIMEOUT");
+      const r = await new SystemdControl({ socketPath: f.socketPath, excluded: async () => [], pollMs: 5, waitMs: 100, timeoutMs: 2000 }).act("slow.service", "start");
+      assert.deepEqual([r.changed, r.pending, r.unit], [true, true, "slow.service"]);
+    } finally { await f.close(); }
+  });
+
+  it("a stop needs few calls and logs how long systemd took", async () => {
+    const f = await startFakeSystemd(units());
+    const logs: string[] = [];
+    try {
+      await new SystemdControl({ socketPath: f.socketPath, excluded: async () => [], pollMs: 5, waitMs: 2000, timeoutMs: 2000, log: { info: (m) => logs.push(m), error: (m) => logs.push(m) } }).act("luna.service", "stop");
+      assert.ok(!f.calls.includes("ListUnitFiles"), "the other units are not loaded for one action");
+      assert.ok(f.calls.length <= 8, f.calls.join(", "));
+      assert.ok(logs.some((l) => /luna\.service stop: queued after \d+ ms/.test(l)) && logs.some((l) => /finished after \d+ ms, state inactive/.test(l)), logs.join(" | "));
     } finally { await f.close(); }
   });
 

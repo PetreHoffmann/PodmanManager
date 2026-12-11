@@ -14,7 +14,7 @@ export function getConfig() {
     heartbeatIntervalSec: num("HEARTBEAT_INTERVAL", 30, 5, 3600),
     agentTimeoutSec: num("AGENT_TIMEOUT", 5, 1, 60),
     offlineAfterFailures: num("HEARTBEAT_FAILURES", 3, 1, 100),
-    actionTimeoutSec: 30,
+    actionTimeoutSec: 90, // start, stop and restart of a container that systemd runs can take a while
     /** daily automatic database copies to keep in <data dir>/backups; 0 = off */
     /** days to keep audit entries; 0 = forever */
     auditKeepDays: num("AUDIT_KEEP_DAYS", 365, 0, 3650),
