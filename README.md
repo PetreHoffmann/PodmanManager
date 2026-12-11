@@ -9,7 +9,7 @@ Die Anwendungen laufen als **Container** (kleine, abgeschottete Programmpakete).
 ## Was kann PodmanManager?
 
 - **Überblick:** Welche Server und Anwendungen gibt es, und läuft alles?
-- **Steuern:** Anwendungen starten, stoppen und neu starten (mit Rückfrage).
+- **Steuern:** Anwendungen starten, stoppen und neu starten (mit Rückfrage), auch Quadlet-Container, die nach dem Stoppen verschwinden (optional, über systemd).
 - **Anlegen und löschen:** Administratoren legen Container und Pods an und bekommen den passenden `podman run`-Befehl, die Quadlet-Datei und das Kubernetes-YAML zum Kopieren; dieselben Texte gibt es für vorhandene Container. Gestoppte Container und Pods, die nicht von systemd (Quadlet) verwaltet werden, lassen sich löschen.
 - **Befehle ausführen:** Einzelne Befehle in einem Container (ohne Shell-Sitzung), nur Administratoren und nur auf Hosts, bei denen der Agent es erlaubt (`EXEC_ENABLED`, standardmäßig aus).
 - **Nachlesen:** Meldungen (Logs) einer Anwendung lesen und sehen, wie stark sie Prozessor, Arbeitsspeicher, Netzwerk und Festplatte nutzt.

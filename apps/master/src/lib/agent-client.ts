@@ -1,4 +1,5 @@
 import type { ContainerConfig } from "@agent/podman/config";
+import type { QuadletUnit } from "@agent/systemd/quadlet";
 import type { CreateContainerResult, CreatePodResult, DeleteContainerResult, DeletePodResult, ExecResult, StatsReport, ImageDeleteResult, ImageInfo, ImagePruneResult, NetworkInfo, RemoveResult, VolumeInfo, UpdateInfo, StorageInfo, PodLogs, PodActionResult, PodInfo, ActionResult, ApiResponse, ContainerAction, ContainerInfo, ContainerLogs, AppLogs, HealthInfo } from "../../../../shared/types/index.js";
 import { getConfig } from "./config";
 import { localCall } from "./local-host";
@@ -67,6 +68,10 @@ export function agentPodDelete(t: AgentTarget, id: string) {
   if (!CONTAINER_ID_RE.test(id)) return Promise.resolve<CallResult<DeletePodResult>>({ ok: false, code: "INVALID_ID", message: "Invalid pod id", unreachable: false });
   return call<DeletePodResult>(t, "DELETE", `/api/v1/pods/${id}`, cfg().actionTimeoutSec);
 }
+/** Quadlet container units of the host (needs SYSTEMD_CONTROL on the agent; otherwise 403, older agents 404). */
+export const agentQuadlet = (t: AgentTarget) => call<QuadletUnit[]>(t, "GET", "/api/v1/quadlet", cfg().agentTimeoutSec);
+/** Starts, stops or restarts a Quadlet unit through systemd. */
+export const agentQuadletAction = (t: AgentTarget, unit: string, action: ContainerAction) => call<{ action: string; unit: string; activeState: string; changed: boolean }>(t, "POST", `/api/v1/quadlet/${encodeURIComponent(unit)}/${action}`, cfg().actionTimeoutSec);
 /** Runs one command in a container (needs EXEC_ENABLED on the agent); the agent validates the request again and limits time and output. */
 export const agentExec = (t: AgentTarget, id: string, request: unknown) => call<ExecResult>(t, "POST", `/api/v1/containers/${id}/exec`, 90, request);
 /** Settings of a container as the create form knows them (read-only); contains environment values, so administrators only. */

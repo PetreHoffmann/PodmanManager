@@ -32,6 +32,7 @@ The host turns **online** in the Master by itself. For permanent operation use t
 | `PODMAN_SOCKET` | `/run/podman/podman.sock` | path inside the container |
 | `RATE_LIMIT_MAX` | `10` | failed auth attempts per IP and minute |
 | `PODMAN_TIMEOUT_MS` | `30000` | time limit for calls to Podman (1000 to 120000) |
+| `SYSTEMD_CONTROL` / `SYSTEMD_SOCKET` | off / `/run/systemd-user/private` | `true` lets the Master start, stop and restart Quadlet containers through systemd (also stopped ones); mount `%t/systemd/private` there |
 | `EXEC_ENABLED` | off | `true` lets Master administrators run single commands in containers of this host |
 | `EXEC_ALLOW` | empty | comma separated list of programs allowed for that (empty: all) |
 | `UPDATE_UNIT` | empty | Quadlet unit of another container (the Master) this agent may update |

@@ -28,6 +28,10 @@ SecurityLabelDisable=true
 # Agent-ID: dieselbe wie im Master angegeben
 Environment=AGENT_ID=host-1
 Environment=PODMAN_SOCKET=/run/podman/podman.sock
+# Optional: Quadlet-Container (auch gestoppte) über systemd starten, stoppen und neu starten.
+# Quadlet startet Container mit --rm: ein gestoppter Container ist weg, nur seine Unit bleibt. Beide Zeilen aktivieren:
+#Volume=%t/systemd/private:/run/systemd-user/private
+#Environment=SYSTEMD_CONTROL=true
 # Nur auf dem Master-Host: erlaubt dem Agent, den Master per Button in "Über" zu aktualisieren
 # (Name der Master-Quadlet-Unit ohne .service):
 # Environment=UPDATE_UNIT=podmanmanager-master

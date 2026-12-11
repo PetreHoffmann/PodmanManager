@@ -17,6 +17,8 @@ Container-IDs: Hex, 12–64 Zeichen (`^[a-f0-9]{12,64}$`), sonst `400 INVALID_ID
 | POST | `/containers` | Container anlegen und starten (JSON, siehe unten) |
 | GET | `/containers/:id` | Details (inkl. `systemdUnit`: Label `PODMAN_SYSTEMD_UNIT`, `null` = nicht von systemd verwaltet) |
 | DELETE | `/containers/:id` | gestoppten Container löschen, der nicht von systemd/Quadlet verwaltet wird (siehe unten) |
+| GET | `/quadlet` | Quadlet-Container-Units (nur mit `SYSTEMD_CONTROL`, sonst `403 SYSTEMD_DISABLED`): `unit`, `name`, `activeState`, `subState`, `description` |
+| POST | `/quadlet/:unit/start`, `/stop`, `/restart` | eine Quadlet-Container-Unit über systemd steuern (siehe unten) |
 | GET | `/containers/:id/config` | Einstellungen des Containers in der Form des Erstellen-Formulars (siehe unten) |
 | POST | `/containers/:id/start` | starten |
 | POST | `/containers/:id/stop` | stoppen (Timeout fest 10 s) |
@@ -132,3 +134,11 @@ Beim Anlegen eines Containers (`POST /api/v1/containers`) tritt das optionale Fe
 ## Pod löschen
 
 `DELETE /api/v1/pods/<id>` entfernt einen Pod → `200 {"id","name","containers":[...]}` (die Namen der mitgelöschten Container ohne den Infra-Container). Der Agent entfernt den Pod, seinen **Infra-Container und alle Container im Pod** (wie `podman pod rm`), ohne `force`, Volumes bleiben erhalten. Er lehnt mit `409` ab: Pod oder einer seiner Container trägt das Label `PODMAN_SYSTEMD_UNIT` (`MANAGED_BY_SYSTEMD`) und der Pod läuft oder läuft teilweise (`POD_RUNNING`). Unbekannter Pod → `404 POD_NOT_FOUND`. Leere Pods lassen sich löschen.
+
+## Quadlet-Container über systemd
+
+Quadlet startet Container mit `--rm`: ein gestoppter Container verschwindet aus Podman, nur seine Unit bleibt. Mit `SYSTEMD_CONTROL=true` (und dem eingebundenen Socket des User-systemd, siehe [Agent-Installation](installation-agent.md)) steuert der Agent solche Container über die Unit.
+
+`GET /api/v1/quadlet` listet die Units, die aus einer `.container`-Datei erzeugt wurden (`SourcePath` endet auf `.container`; Units aus `.network`, `.volume`, `.pod` usw. und die Unit des Agents selbst fehlen). `POST /api/v1/quadlet/<unit>/start|stop|restart` (zum Beispiel `cockpit.service`) ruft `StartUnit`, `StopUnit` oder `RestartUnit` auf, wartet bis systemd keinen Job für die Unit mehr hat (höchstens 60 s) und liefert `{action, unit, activeState, changed}`. Fehler: `403 SYSTEMD_DISABLED` (aus), `503 SYSTEMD_UNAVAILABLE` (Socket nicht erreichbar), `404 UNIT_NOT_FOUND`, `409 UNIT_PROTECTED` (Unit des Agents oder des Masters, den er aktualisiert), `409 UNIT_FAILED` (Unit erreicht den erwarteten Zustand nicht), `504` (Zeitlimit). `GET /health` meldet `systemdControl`.
+
+Ist `SYSTEMD_CONTROL` an, gehen auch `POST /containers/:id/start|stop|restart` eines Containers mit dem Label `PODMAN_SYSTEMD_UNIT` an die Unit (statt an Podman); die Unit des Agents selbst bleibt davon ausgenommen. Ohne `SYSTEMD_CONTROL` gilt das bisherige Verhalten; ein gestoppter `--rm`-Container gilt dabei als Ergebnis (`exited`), nicht mehr als Fehler.
