@@ -49,6 +49,9 @@ SecurityLabelDisable=true
 
 Environment=AGENT_ID=${agentId}
 Environment=PODMAN_SOCKET=/run/podman/podman.sock
+# Optional: start, stop and restart Quadlet containers (also stopped ones) through systemd. Enable both lines:
+#Volume=%t/systemd/private:/run/systemd-user/private
+#Environment=SYSTEMD_CONTROL=true
 ${hashLine}
 
 NoNewPrivileges=true

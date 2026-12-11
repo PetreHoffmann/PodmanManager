@@ -3,9 +3,10 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { agentImageDelete, agentImagePrune, agentNetworkDelete, agentNetworks, agentVolumeDelete, agentVolumes, agentPeerInfo, agentSelfInfo, agentPeerStart, agentUpdateStart, agentAction, agentAppLogs, agentInspect, agentLogs, agentPod, agentPodAction, agentPodLogs, agentCreateContainer, agentContainerDelete, agentPodDelete, agentCreatePod, agentExec, agentHealth, agentImagePull, agentPods } from "@/lib/agent-client";
+import { agentImageDelete, agentImagePrune, agentNetworkDelete, agentNetworks, agentVolumeDelete, agentVolumes, agentPeerInfo, agentSelfInfo, agentPeerStart, agentUpdateStart, agentAction, agentAppLogs, agentInspect, agentLogs, agentPod, agentPodAction, agentPodLogs, agentCreateContainer, agentContainerDelete, agentPodDelete, agentQuadletAction, agentCreatePod, agentExec, agentHealth, agentImagePull, agentPods } from "@/lib/agent-client";
 import { parseCreatePodRequest, parseCreateRequest } from "@agent/podman/create";
 import { parseExecRequest } from "@agent/podman/exec";
+import { UNIT_RE } from "@agent/systemd/quadlet";
 import { MAX_LOGO_BYTES, clearLogo, normalizeText, saveLogo, saveText } from "@/lib/branding";
 import { appLogTail } from "@/lib/applog";
 import type { AppLogLine, LogLine } from "../../../../shared/types/index.js";
@@ -312,6 +313,33 @@ export async function containerOpAction(agentId: number, containerId: string, ac
   if (r.ok) {
     const state = r.data.container.state;
     const label = statusLabel(t, state);
+    return { ok: true, message: r.data.changed ? t("msg.opOk", { action: verb, state: label }) : t("msg.opNoChange", { state: label }) };
+  }
+  return { ok: false, message: t("msg.opFailed", { action: verb, msg: errText(t, r.code, r.message), code: r.code }) };
+}
+
+/**
+ * Start, stop or restart of a Quadlet unit that has no container at the moment (its container is deleted when it stops):
+ * systemd does it. Same rights as the other container actions; the agent only allows units made from `.container` files.
+ */
+export async function quadletOpAction(agentId: number, unit: string, action: string): Promise<{ ok: boolean; message: string }> {
+  const session = await requireAuth();
+  const t = await getT();
+  if (!isAction(action)) return { ok: false, message: t("msg.opNotAllowed") };
+  if (typeof unit !== "string" || !UNIT_RE.test(unit)) return { ok: false, message: t("msg.invalidId") };
+  const a = Number.isInteger(agentId) ? getAgent(agentId) : null;
+  if (!a || !mayAccessAgent(allowedAgentIds(session), a.id)) return { ok: false, message: t("msg.unknownHost") };
+  if (!a.enabled) return { ok: false, message: t("msg.hostDisabled") };
+  const tg = targetFor(agentId);
+  if (!tg) return { ok: false, message: t("msg.noCreds") };
+  if (isHidden(unit.slice(0, -".service".length), hiddenPatternsFor(session))) return { ok: false, message: t("detail.notFound") };
+  const r = await agentQuadletAction(tg, unit, action);
+  await audit(session, `container.${action}`, { target: unit, host: a.hostname, ok: r.ok, detail: r.ok ? "systemd" : r.code });
+  revalidatePath("/containers");
+  revalidatePath("/");
+  const verb = t(`act.${action}` as Key);
+  if (r.ok) {
+    const label = statusLabel(t, r.data.activeState);
     return { ok: true, message: r.data.changed ? t("msg.opOk", { action: verb, state: label }) : t("msg.opNoChange", { state: label }) };
   }
   return { ok: false, message: t("msg.opFailed", { action: verb, msg: errText(t, r.code, r.message), code: r.code }) };

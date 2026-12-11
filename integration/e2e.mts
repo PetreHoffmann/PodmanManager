@@ -12,6 +12,8 @@ import type { AddressInfo } from "node:net";
 import { createAgentServer } from "../apps/agent/src/api/server.js";
 import { realisticPodman } from "../apps/agent/test/helpers.js";
 import { hashToken } from "../apps/agent/src/auth/auth.js";
+import { SystemdControl } from "../apps/agent/src/systemd/quadlet.js";
+import { startFakeSystemd, type FakeSystemd } from "../apps/agent/test/fake-systemd.js";
 import { PodmanClient } from "../apps/agent/src/podman/client.js";
 import { PodmanService } from "../apps/agent/src/podman/service.js";
 
@@ -49,7 +51,10 @@ async function startHost(name: string, ids: string[], port = 0, reuse?: Host): P
   const token = reuse?.token ?? randomBytes(24).toString("base64url");
   const agent = createAgentServer(
     { agentId: name, host: "127.0.0.1", port, tokenHash: hashToken(token), podmanSocket: sock, podmanTimeoutMs: 2000, stopTimeoutSec: 10, rateLimitMax: 100, rateLimitWindowMs: 60000 },
-    new PodmanService(new PodmanClient(sock, 2000), 10), { info() {}, error() {} },
+    new PodmanService(new PodmanClient(sock, 2000), 10), { info() {}, error() {},
+    }, undefined, undefined, undefined,
+    // only host-a controls Quadlet containers through (a fake) systemd
+    name === "host-a" ? new SystemdControl({ socketPath: sysd.socketPath, excluded: async () => [], pollMs: 5, waitMs: 2000, timeoutMs: 2000 }) : undefined,
   );
   await new Promise<void>((r) => agent.listen(port, "127.0.0.1", r));
   return { name, state, podman, agent, port: (agent.address() as AddressInfo).port, token, sock };
@@ -58,6 +63,11 @@ async function startHost(name: string, ids: string[], port = 0, reuse?: Host): P
 const stopAgent = (h: Host) => new Promise<void>((r) => { h.agent.closeAllConnections(); h.agent.close(() => r()); });
 const id = (c: string) => c.repeat(64);
 
+// systemd of host-a: one Quadlet container that is stopped (and therefore gone from Podman), one network unit
+const sysd: FakeSystemd = await startFakeSystemd([
+  { name: "cockpit.service", source: "/home/u/.config/containers/systemd/cockpit.container", state: "inactive" },
+  { name: "cockpit-network.service", source: "/home/u/.config/containers/systemd/cockpit.network", state: "active" },
+]);
 const h1 = await startHost("host-a", [id("a"), id("b")]);
 const h2 = await startHost("host-b", [id("c"), id("d")]);
 
@@ -125,7 +135,8 @@ try {
 
   await step("containers list, filter, stop with confirmation, start", async () => {
     await page.goto(MASTER + "/containers");
-    assert.equal(await page.locator("tbody tr").count(), 4);
+    // four containers and the stopped Quadlet container of host-a (shown from its systemd unit)
+    assert.equal(await page.locator("tbody tr").count(), 5);
     await page.goto(MASTER + "/containers?q=host-a-web");
     assert.equal(await page.locator("tbody tr").count(), 1);
     await page.click("button:has-text('Stop')");
@@ -200,6 +211,20 @@ try {
     assert.equal(h1.state.has(id("b")), false);
   });
 
+  await step("a stopped Quadlet container stays visible and is started through systemd", async () => {
+    await page.goto(MASTER + "/containers");
+    const row = page.locator("tbody tr", { hasText: "cockpit" });
+    assert.equal(await row.count(), 1, "the container unit is listed, the network unit is not");
+    assert.ok(await row.locator("text=inactive").count(), "state inactive");
+    assert.equal(await row.locator("a").count(), 0, "no detail page for a unit without a container");
+    assert.equal(await row.locator("[data-testid=delete-btn]").count(), 0, "a Quadlet container is never deleted here");
+    await row.getByRole("button", { name: "Start", exact: true }).click();
+    await page.waitForSelector("text=Start succeeded");
+    assert.equal(sysd.units.get("cockpit.service")!.state, "active");
+    assert.ok(sysd.calls.includes("StartUnit cockpit.service"));
+    assert.ok(!sysd.calls.includes("StartUnit cockpit-network.service"));
+  });
+
   await step("disabled agent gets no operations", async () => {
     await page.goto(MASTER + "/hosts");
     await page.locator("tbody tr", { hasText: "host-a" }).locator("button:has-text('Disable')").click();
@@ -224,6 +249,7 @@ try {
   await browser.close();
   try { process.kill(-master.pid!, "SIGTERM"); } catch { /* already gone */ }
   await stopAgent(h1).catch(() => {});
+  await sysd.close().catch(() => {});
   await stopAgent(h2).catch(() => {});
   h1.podman.close(); h2.podman.close();
   rmSync(dir, { recursive: true, force: true });

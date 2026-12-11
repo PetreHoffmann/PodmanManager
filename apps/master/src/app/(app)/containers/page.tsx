@@ -18,6 +18,10 @@ import { parseSortFor, sortRows, timeOf, type SortValue } from "@/lib/table-sort
 import { requireAuth } from "@/lib/session";
 import Icon from "@/components/Icon";
 import ContainerDelete from "@/components/ContainerDelete";
+import { agentQuadlet } from "@/lib/agent-client";
+import { targetFor } from "@/lib/agents";
+import { isHidden } from "@/lib/hidden";
+import type { ContainerInfo } from "../../../../../../shared/types/index.js";
 
 export const dynamic = "force-dynamic";
 
@@ -33,10 +37,27 @@ export default async function Containers({ searchParams }: { searchParams: SP })
   const sp = await searchParams;
   const { host = "", status = "", q = "" } = sp;
   const sort = parseSortFor(SORT_KEYS, sp.sort, sp.dir);
-  const hosts = await fetchAllContainers(undefined, allowedAgentIds(session), hiddenPatternsFor(session));
+  const hidden = hiddenPatternsFor(session);
+  const hosts = await fetchAllContainers(undefined, allowedAgentIds(session), hidden);
+  // Quadlet containers are deleted when they stop; hosts with SYSTEMD_CONTROL list their units, so that a stopped one stays visible and can be started
+  type Row = ContainerInfo & { quadletOnly?: boolean };
+  const quadletRows = await Promise.all(hosts.map(async (h): Promise<Row[]> => {
+    if (!h.result.ok || !h.agent.enabled) return [];
+    try {
+      const tg = targetFor(h.agent.id);
+      const q = tg ? await agentQuadlet(tg) : null;
+      if (!q || !q.ok) return [];
+      const have = new Set(h.result.data.map((c) => c.systemdUnit).filter((u): u is string => !!u));
+      return q.data
+        .filter((u) => !have.has(u.unit) && !isHidden(u.name, hidden))
+        .map((u) => ({ id: `quadlet:${u.unit}`, name: u.name, image: "", state: u.activeState === "active" ? "activating" : u.activeState, status: u.activeState, createdAt: null, startedAt: null, podId: null, podName: null, systemdUnit: u.unit, quadletOnly: true }));
+    } catch {
+      return [];
+    }
+  }));
 
   const filtered = hosts
-    .flatMap((h) => (h.result.ok ? h.result.data.map((c) => ({ agent: h.agent, c })) : []))
+    .flatMap((h, i): { agent: (typeof hosts)[number]["agent"]; c: Row }[] => (h.result.ok ? [...h.result.data, ...(quadletRows[i] ?? [])].map((c) => ({ agent: h.agent, c })) : []))
     .filter(({ agent, c }) => (!host || String(agent.id) === host)
       && (!status || (status === "running" ? c.state === "running" : c.state !== "running"))
       && (!q || c.name.toLowerCase().includes(q.toLowerCase())))
@@ -114,15 +135,15 @@ export default async function Containers({ searchParams }: { searchParams: SP })
             {rows.length === 0 && <tr><td className="td text-slate-400" colSpan={9}>{t("cont.none")}</td></tr>}
             {rows.map(({ agent, c }) => (
               <tr key={`${agent.id}-${c.id}`} className="transition hover:bg-slate-900">
-                <td className="td max-w-[12rem] break-words font-medium"><Link className="text-sky-400 hover:underline" href={`/containers/${agent.id}/${c.id}`} title={`${c.id}\n${t("cont.created")}: ${fmt(c.createdAt)}`}>{c.name || c.id.slice(0, 12)}</Link></td>
+                <td className="td max-w-[12rem] break-words font-medium">{c.quadletOnly ? <span title={t("cont.quadletTip", { unit: c.systemdUnit ?? "" })}>{c.name}</span> : <Link className="text-sky-400 hover:underline" href={`/containers/${agent.id}/${c.id}`} title={`${c.id}\n${t("cont.created")}: ${fmt(c.createdAt)}`}>{c.name || c.id.slice(0, 12)}</Link>}</td>
                 <td className="td hidden max-w-[10rem] truncate text-xs xl:table-cell">{c.podId ? <Link className="text-sky-400 hover:underline" href={`/pods/${agent.id}/${c.podId}`}>{c.podName || c.podId.slice(0, 12)}</Link> : "—"}</td>
                 <td className="td max-w-[7rem] truncate lg:max-w-[10rem]" title={agent.hostname}>{agent.agent_id}</td>
-                <td className="td hidden max-w-[12rem] truncate text-xs xl:table-cell" title={c.image}>{c.image}</td>
+                <td className="td hidden max-w-[12rem] truncate text-xs xl:table-cell" title={c.image}>{c.image || "—"}</td>
                 <td className="td"><StatusBadge status={c.state} /></td>
                 {metricsOn && <td className="td whitespace-nowrap text-xs tabular-nums">{c.state === "running" ? cpuOf(agent.id, c.id) : "–"}</td>}
                 {metricsOn && <td className="td whitespace-nowrap text-xs tabular-nums">{c.state === "running" ? ramOf(agent.id, c.id) : "–"}</td>}
                 <td className="td hidden whitespace-nowrap text-xs lg:table-cell" title={fmt(c.startedAt)}>{fmtShort(c.startedAt)}</td>
-                <td className="td w-px"><div className="flex flex-col items-start gap-1"><ContainerActions agentId={agent.id} containerId={c.id} state={c.state} name={c.name} />{canDelete(c) && <ContainerDelete agentId={agent.id} containerId={c.id} name={c.name} />}</div></td>
+                <td className="td w-px"><div className="flex flex-col items-start gap-1"><ContainerActions agentId={agent.id} containerId={c.id} state={c.state} name={c.name} quadletUnit={c.quadletOnly ? c.systemdUnit ?? undefined : undefined} />{canDelete(c) && <ContainerDelete agentId={agent.id} containerId={c.id} name={c.name} />}</div></td>
               </tr>
             ))}
           </tbody>
@@ -134,14 +155,14 @@ export default async function Containers({ searchParams }: { searchParams: SP })
         {rows.map(({ agent, c }) => (
           <div key={`${agent.id}-${c.id}`} className="card space-y-2">
             <div className="flex items-start justify-between gap-2">
-              <Link className="break-all font-medium text-sky-400" href={`/containers/${agent.id}/${c.id}`}>{c.name || c.id.slice(0, 12)}</Link>
+              {c.quadletOnly ? <span className="break-all font-medium" title={t("cont.quadletTip", { unit: c.systemdUnit ?? "" })}>{c.name}</span> : <Link className="break-all font-medium text-sky-400" href={`/containers/${agent.id}/${c.id}`}>{c.name || c.id.slice(0, 12)}</Link>}
               <StatusBadge status={c.state} />
             </div>
-            <div className="break-all text-xs text-slate-400">{c.image}</div>
+            <div className="break-all text-xs text-slate-400">{c.image || "—"}</div>
             <div className="text-xs text-slate-500">{agent.agent_id} · {c.id.slice(0, 12)}{metricsOn && c.state === "running" ? ` · ${t("cont.cpu")} ${cpuOf(agent.id, c.id)} · ${t("cont.ram")} ${ramOf(agent.id, c.id)}` : ""}</div>
             {c.podId && <div className="text-xs text-slate-500">{t("cont.pod")}: <Link className="text-sky-400" href={`/pods/${agent.id}/${c.podId}`}>{c.podName || c.podId.slice(0, 12)}</Link></div>}
             <div className="text-xs text-slate-500">{t("cont.started")}: {fmt(c.startedAt)}</div>
-            <ContainerActions agentId={agent.id} containerId={c.id} state={c.state} name={c.name} />
+            <ContainerActions agentId={agent.id} containerId={c.id} state={c.state} name={c.name} quadletUnit={c.quadletOnly ? c.systemdUnit ?? undefined : undefined} />
             {canDelete(c) && <ContainerDelete agentId={agent.id} containerId={c.id} name={c.name} />}
           </div>
         ))}

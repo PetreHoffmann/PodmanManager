@@ -17,6 +17,8 @@ export interface HealthInfo {
   agentStatus: AgentStatus;
   /** running commands in containers is switched on (EXEC_ENABLED) */
   execEnabled?: boolean;
+  /** Quadlet containers can be started, stopped and restarted through systemd (SYSTEMD_CONTROL) */
+  systemdControl?: boolean;
   /** cgroup version and rootless mode of Podman (from `info`); Podman ignores resource limits of rootless containers on cgroup v1 */
   cgroupVersion?: "v1" | "v2" | null;
   rootless?: boolean | null;

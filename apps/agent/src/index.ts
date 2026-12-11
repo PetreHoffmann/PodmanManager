@@ -6,6 +6,7 @@ import { PodmanService } from "./podman/service.js";
 import { AGENT_VERSION } from "./services/health.js";
 import { LogBuffer } from "./logbuffer.js";
 import { PeerUpdater, SelfUpdater } from "./services/update.js";
+import { SystemdControl, loadSystemdSettings } from "./systemd/quadlet.js";
 
 const logs = new LogBuffer(500);
 const log: Logger = {
@@ -44,11 +45,18 @@ const podman = new PodmanService(client, cfg.stopTimeoutSec);
 const selfUpdater = new SelfUpdater(podman, { log });
 const peerUpdater = cfg.updateUnit ? new PeerUpdater(podman, cfg.updateUnit, { log }) : undefined;
 podman.imageGuard = async () => (await Promise.all([selfUpdater.ownImageId(), peerUpdater?.targetImageId() ?? null])).filter((x): x is string => !!x);
-const server = createAgentServer(cfg, podman, log, logs, selfUpdater, peerUpdater);
+// Quadlet containers are started, stopped and restarted through systemd; off unless SYSTEMD_CONTROL is set
+const sd = loadSystemdSettings();
+const systemd = sd.enabled
+  ? new SystemdControl({ socketPath: sd.socket, excluded: async () => [(await selfUpdater.ownUnit()) ?? "", cfg.updateUnit ? `${cfg.updateUnit}.service` : ""].filter((u) => u !== "") })
+  : undefined;
+podman.systemd = systemd;
+const server = createAgentServer(cfg, podman, log, logs, selfUpdater, peerUpdater, systemd);
 
 server.listen(cfg.port, cfg.host, () => {
   log.info(`agent ${cfg.agentId} v${AGENT_VERSION} listening on http://${cfg.host}:${cfg.port}`);
   log.info(`podman socket: ${cfg.podmanSocket}`);
+  if (systemd) log.info(`systemd control for Quadlet containers: on (${sd.socket})`);
 });
 
 const stop = () => server.close(() => process.exit(0));

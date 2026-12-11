@@ -167,6 +167,8 @@ Ein **Container** ist eine einzelne Anwendung (zum Beispiel ein Webserver oder e
 
 Hinweis: Manche Anwendungen sind **für Sie ausgeblendet**, weil Ihr Administrator sie bewusst verborgen hat. Das ist kein Fehler.
 
+**Quadlet-Container:** Hat der Administrator die Steuerung über systemd eingeschaltet, erscheinen Anwendungen, die systemd (Quadlet) betreibt, auch **gestoppt** in der Liste, mit dem Status *inaktiv*. Sie haben keine Detailseite, weil der Container gerade nicht existiert; mit **Start** startet systemd ihn wieder. **Stopp** und **Neustart** laufen bei solchen Anwendungen ebenfalls über systemd.
+
 ### Die Detailseite einer Anwendung
 
 Ein Klick auf den Namen öffnet die Detailseite:

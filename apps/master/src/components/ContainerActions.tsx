@@ -2,13 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { containerOpAction, podOpAction } from "@/app/actions";
+import { containerOpAction, podOpAction, quadletOpAction } from "@/app/actions";
 import { useT } from "./I18nProvider";
 import Icon from "./Icon";
 
 type Op = "start" | "stop" | "restart";
 
-export default function ContainerActions({ agentId, containerId, state, name, kind = "container" }: { agentId: number; containerId: string; state: string; name: string; kind?: "container" | "pod" }) {
+export default function ContainerActions({ agentId, containerId, state, name, kind = "container", quadletUnit }: { agentId: number; containerId: string; state: string; name: string; kind?: "container" | "pod"; quadletUnit?: string }) {
   const t = useT();
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -22,7 +22,7 @@ export default function ContainerActions({ agentId, containerId, state, name, ki
     setConfirm(null);
     setMsg(null);
     start(async () => {
-      const r = await (kind === "pod" ? podOpAction : containerOpAction)(agentId, containerId, op);
+      const r = await (kind === "pod" ? podOpAction : quadletUnit ? (_a: number, _u: string, o: Op) => quadletOpAction(agentId, quadletUnit, o) : containerOpAction)(agentId, containerId, op);
       setMsg({ ok: r.ok, text: r.message });
       router.refresh();
     });

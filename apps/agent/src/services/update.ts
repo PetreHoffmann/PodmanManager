@@ -84,6 +84,16 @@ export class SelfUpdater {
     return (await this.eligibility()).info;
   }
 
+  /** The systemd unit that runs this agent (label PODMAN_SYSTEMD_UNIT), e.g. podmanmanager-agent.service; null if none. */
+  async ownUnit(): Promise<string | null> {
+    try {
+      const id = containerIdFromMountinfo(this.o.mountinfo());
+      return id ? ((await this.podman.inspectSelf(id)).labels[SYSTEMD_LABEL] ?? null) : null;
+    } catch {
+      return null;
+    }
+  }
+
   /** Id of the image this agent runs from (cannot be deleted); null outside a container. */
   async ownImageId(): Promise<string | null> {
     try {

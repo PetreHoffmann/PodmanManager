@@ -11,6 +11,8 @@ const MAP: Record<string, string> = {
   exited: "bg-slate-800 text-slate-300 border-slate-700",
   stopped: "bg-slate-800 text-slate-300 border-slate-700",
   disabled: "bg-slate-800 text-slate-400 border-slate-700",
+  inactive: "bg-slate-800 text-slate-300 border-slate-700",
+  failed: "bg-red-950 text-red-300 border-red-800",
 };
 
 export function StatusBadge({ status }: { status: string }) {

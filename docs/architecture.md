@@ -62,6 +62,7 @@ Der Agent nutzt ausschließlich diese festen Endpunkte (kein Pass-through). `<ba
 | cgroup-Version und rootless (lesend) | `GET <base>/info` (`host.cgroupVersion`, `host.security.rootless`), 10 Minuten zwischengespeichert; der Master zeigt damit im Erstellen-Formular einen Hinweis, wenn Podman Limits ignoriert |
 | Container löschen (nur gestoppt, ohne systemd) | `GET <base>/containers/{id}/json` (Label, Status, Infra), dann `DELETE <base>/containers/{id}?force=false&v=false` |
 | Pod löschen (nur gestoppt, ohne systemd) | `GET <base>/pods/json` und `GET <base>/containers/json?all=true` (Labels des Pods und seiner Container), dann `DELETE <base>/pods/{id}?force=false` (entfernt Pod, Infra-Container und alle Container) |
+| Quadlet-Container (nur mit `SYSTEMD_CONTROL`) | kein Podman-Aufruf, sondern D-Bus auf dem privaten Socket des User-systemd: `ListUnitFiles`, `LoadUnit`, `Properties.GetAll`, `StartUnit`, `StopUnit`, `RestartUnit`, `ListJobs` |
 | Pod-Logs (lesend) | keine Podman-Route: Container-Logs jedes Pod-Containers (siehe oben), vom Agent nach Zeitstempel gemischt |
 | Logs (lesend) | `GET <base>/containers/{id}/logs?stdout=true&stderr=true&tail=<n>&timestamps=true` (Antwort: Rahmenformat, siehe unten) |
 
@@ -75,6 +76,11 @@ Der Agent nutzt ausschließlich diese festen Endpunkte (kein Pass-through). `<ba
 
 ## Updates per Web-UI
 Podman hat keine REST-Route für Auto-Updates; daher: Der **Agent** zieht sein eigenes Image (nur schwebende Tags wie `latest`, `X`, `X.Y`) erneut und beendet sich mit Fehlercode, systemd (`Restart=always`) erstellt den Container aus dem neuen Image. Für den **Master** (ohne Podman-Zugriff) übernimmt das ein Agent auf demselben Host: Mit `UPDATE_UNIT=<Master-Unit>` zieht er das Master-Image und stoppt dessen Container, systemd startet ihn neu. Ohne Quadlet/systemd oder mit festem Tag wird abgelehnt. Admin-Aktion im Master.
+
+## Quadlet-Container über systemd
+Quadlet startet Container mit `--rm`; ein gestoppter Container ist aus Podman verschwunden, und nur die Unit bleibt. Mit `SYSTEMD_CONTROL=true` bindet der Agent den Socket des User-systemd ein (`%t/systemd/private`) und spricht D-Bus selbst, ohne Abhängigkeit: Authentifizierung `EXTERNAL` mit der UID des Agents, danach Methodenaufrufe auf `org.freedesktop.systemd1.Manager`. Der Agent listet die Units, die aus einer `.container`-Datei erzeugt wurden (`SourcePath`), und steuert nur diese, nie die eigene Unit. Der Master zeigt gestoppte Quadlet-Container als Zeilen mit dem Status *inaktiv* und startet sie über die Unit.
+
+**Geprüft:** Das D-Bus-Protokoll gegen einen echten `dbus-daemon` (Authentifizierung, Strings, Arrays, Dictionaries, Varianten, Fehlerantworten) und die Aufrufe gegen ein Fake-systemd in den Tests. Auf echten Hosts bestätigt sind die Voraussetzungen (Socket, `list-unit-files --state=generated`, `SourcePath`, gestoppte Unit weiter gelistet) mit Rocky 9 (Podman 4.9.4) und Rocky 10 (Podman 5.x); die Steuerung selbst ist noch nicht auf einem echten Host getestet.
 
 ## Container und Pods erstellen
 Nur Administratoren, nur über den Master. Der Master schickt eine kleine, vom Agent erneut streng geprüfte Beschreibung (`POST /api/v1/containers`, `POST /api/v1/pods`); der Agent baut die Podman-Spezifikation selbst. Privilegierter Modus, Capabilities, Host-Pfade, Host-Namespaces und Host-Netzwerk lassen sich nicht ausdrücken. Das Formular zeigt dazu `podman run`, Quadlet und Kube-YAML (reine Textgenerierung im Master); dieselben Texte erzeugt die Container-Detailseite aus dem laufenden Container (`GET /api/v1/containers/<id>/config`, nur Administratoren, Env-Werte im Klartext).

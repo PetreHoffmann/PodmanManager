@@ -59,6 +59,17 @@
 | Fehler beim Laden des Images | Der Host erreicht die Registry nicht (Proxy, Anmeldung, Name). Das Laden läuft auf dem Host mit dessen Podman; `podman pull <image>` dort probieren. |
 | Ein erstellter Container startet nach einem Neustart des Hosts nicht von selbst | Er wird nicht von systemd verwaltet. `podman-restart.service` für den Benutzer aktivieren (`systemctl --user enable --now podman-restart.service`) oder die angezeigte Quadlet-Datei verwenden. |
 
+## Quadlet-Container über systemd
+
+| Symptom | Ursache und Lösung |
+|---|---|
+| Ein gestoppter Quadlet-Container verschwindet aus dem Dashboard | Quadlet startet Container mit `--rm`. Ohne `SYSTEMD_CONTROL` am Agent bleibt von ihm nichts, was Podman kennt. Siehe [Agent-Installation](installation-agent.md#quadlet-container-über-systemd-steuern-optional). |
+| Gestoppte Quadlet-Container erscheinen nicht als „inaktiv“ | Am Agent fehlt `SYSTEMD_CONTROL=true` oder der Socket (`Volume=%t/systemd/private:/run/systemd-user/private`), oder der Agent ist älter als diese Funktion. Die Datei geändert? `daemon-reload` und Agent neu starten. |
+| „Der Agent erreicht systemd nicht (ist der Socket eingebunden?)“ | Der Socket ist nicht im Container. Im Container prüfen: `podman exec podmanmanager-agent ls -l /run/systemd-user/private`. Auf dem Host muss `$XDG_RUNTIME_DIR/systemd/private` existieren; der Agent läuft als derselbe Benutzer (`UserNS=keep-id`, `User=%U`). |
+| „Die Unit hat den erwarteten Zustand nicht erreicht“ | systemd hat die Unit gestartet, aber sie ist nicht `active` geworden (Container startet nicht, Image fehlt, Port belegt). `journalctl --user -u <unit>` zeigt den Grund. |
+| Eine Netzwerk-, Volume- oder Pod-Unit fehlt in der Liste | Gewollt: Es werden nur Units aus `.container`-Dateien gesteuert. |
+| Der Agent selbst oder der Master fehlt in der Liste | Gewollt: Die Unit des Agents (und die des Masters, den er per `UPDATE_UNIT` aktualisiert) wird nie über diesen Weg gestoppt. |
+
 ## Container löschen
 
 | Symptom | Ursache und Lösung |
