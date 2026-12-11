@@ -135,7 +135,8 @@ try {
 
   await step("containers list, filter, stop with confirmation, start", async () => {
     await page.goto(MASTER + "/containers");
-    assert.equal(await page.locator("tbody tr").count(), 4);
+    // four containers and the stopped Quadlet container of host-a (shown from its systemd unit)
+    assert.equal(await page.locator("tbody tr").count(), 5);
     await page.goto(MASTER + "/containers?q=host-a-web");
     assert.equal(await page.locator("tbody tr").count(), 1);
     await page.click("button:has-text('Stop')");
@@ -217,7 +218,7 @@ try {
     assert.ok(await row.locator("text=inactive").count(), "state inactive");
     assert.equal(await row.locator("a").count(), 0, "no detail page for a unit without a container");
     assert.equal(await row.locator("[data-testid=delete-btn]").count(), 0, "a Quadlet container is never deleted here");
-    await row.locator("button:has-text('Start')").click();
+    await row.getByRole("button", { name: "Start", exact: true }).click();
     await page.waitForSelector("text=Start succeeded");
     assert.equal(sysd.units.get("cockpit.service")!.state, "active");
     assert.ok(sysd.calls.includes("StartUnit cockpit.service"));
