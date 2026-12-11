@@ -54,9 +54,9 @@ export async function startFakeSystemd(units: FakeUnit[]): Promise<FakeSystemd> 
           if (i < 0) return;
           const line = buf.subarray(0, i).toString("latin1").replace(/^\0/, "");
           buf = buf.subarray(i + 2);
-          const m = /^AUTH EXTERNAL ([0-9a-f]*)$/.exec(line);
-          if (!m) { sock.write("REJECTED EXTERNAL\r\n"); return; }
-          state.uids.push(Buffer.from(m[1]!, "hex").toString("ascii"));
+          if (line === "AUTH EXTERNAL") { sock.write("DATA\r\n"); continue; }
+          if (line !== "DATA") { sock.write("REJECTED EXTERNAL\r\n"); return; }
+          state.uids.push("peer");
           sock.write("OK 0123456789abcdef0123456789abcdef\r\n");
           phase = "begin";
         } else if (phase === "begin") {

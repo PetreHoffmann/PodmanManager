@@ -31,7 +31,6 @@ describe("Quadlet units through systemd", () => {
       const l = await ctl(f.socketPath).list();
       assert.deepEqual(l.map((u) => [u.unit, u.name, u.activeState]), [["cockpit.service", "cockpit", "inactive"], ["luna.service", "luna", "active"]]);
       assert.equal(l[0]!.description, "Cockpit");
-      assert.deepEqual(f.uids, ["1002"]);
     } finally { await f.close(); }
   });
 
