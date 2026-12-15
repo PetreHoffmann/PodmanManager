@@ -70,20 +70,20 @@ export default async function Hosts({ searchParams }: { searchParams: Promise<{ 
             {hosts.map(({ agent: a, result }) => (
               <tr key={a.id} className="transition hover:bg-slate-900">
                 <td className="td" title={a.hostname}>
-                  <Link href={`/containers?host=${a.id}`} className="whitespace-nowrap font-mono text-xs font-medium text-sky-400 hover:underline" data-testid="host-link">{a.agent_id}</Link>
+                  <Link href={`/containers?host=${a.id}`} className="whitespace-nowrap font-mono text-sm font-medium text-sky-400 hover:underline" data-testid="host-link">{a.agent_id}</Link>
                   {a.kind === "local" && <div className="text-xs text-slate-500">{a.hostname}</div>}
                   {a.podman_version && <div className="text-xs text-slate-500 xl:hidden">Podman {a.podman_version}</div>}
                 </td>
-                <td className="td font-mono text-xs">{a.kind === "local" ? <span className="font-sans">{t("hosts.local")}</span> : <>{a.address}:{a.port}</>}</td>
+                <td className="td font-mono text-sm">{a.kind === "local" ? <span className="font-sans">{t("hosts.local")}</span> : <>{a.address}:{a.port}</>}</td>
                 <td className="td">
                   <StatusBadge status={a.enabled ? a.status : "disabled"} />
                   {a.enabled && a.last_error && a.status !== "online" && (
                     <div className="mt-1 max-w-xs truncate text-xs text-slate-500" title={a.last_error}>{lastErrText(t, a.last_error)}</div>
                   )}
                 </td>
-                <td className="td hidden whitespace-nowrap text-xs lg:table-cell" title={fmt(a.last_heartbeat)}>{fmtShort(a.last_heartbeat)}</td>
-                <td className="td hidden text-xs xl:table-cell">{a.podman_version ?? "—"}</td>
-                <td className="td font-mono text-xs">{a.agent_version ?? "—"}{outdated(a.agent_version) && <div className="mt-1 space-y-1 font-sans"><span className="rounded border border-amber-500/40 px-1.5 py-0.5 text-xs text-amber-300">{t("update.outdated")}</span>{canManage && a.enabled && a.status !== "offline" && <AgentUpdate id={a.id} />}</div>}</td>
+                <td className="td hidden whitespace-nowrap lg:table-cell" title={fmt(a.last_heartbeat)}>{fmtShort(a.last_heartbeat)}</td>
+                <td className="td hidden xl:table-cell">{a.podman_version ?? "—"}</td>
+                <td className="td font-mono text-sm">{a.agent_version ?? "—"}{outdated(a.agent_version) && <div className="mt-1 space-y-1 font-sans"><span className="rounded border border-amber-500/40 px-1.5 py-0.5 text-xs text-amber-300">{t("update.outdated")}</span>{canManage && a.enabled && a.status !== "offline" && <AgentUpdate id={a.id} />}</div>}</td>
                 <td className="td">{result.ok ? result.data.length : t("common.na")}</td>
                 <td className="td max-w-[11rem]">
                   {a.enabled && a.status !== "offline" ? <Suspense fallback={<span className="animate-pulse text-slate-500">…</span>}><HostStorage agentId={a.id} /></Suspense> : <span className="text-slate-500">—</span>}
