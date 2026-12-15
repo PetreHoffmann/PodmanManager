@@ -70,7 +70,7 @@ export default async function Hosts({ searchParams }: { searchParams: Promise<{ 
             {hosts.map(({ agent: a, result }) => (
               <tr key={a.id} className="transition hover:bg-slate-900">
                 <td className="td" title={a.hostname}>
-                  <Link href={`/containers?host=${a.id}`} className="whitespace-nowrap font-mono text-sm font-medium text-sky-400 hover:underline" data-testid="host-link">{a.agent_id}</Link>
+                  <Link href={`/containers?host=${a.id}`} className="whitespace-nowrap text-sm text-sky-400 hover:underline" data-testid="host-link">{a.agent_id}</Link>
                   {a.kind === "local" && <div className="text-xs text-slate-500">{a.hostname}</div>}
                   {a.podman_version && <div className="text-xs text-slate-500 xl:hidden">Podman {a.podman_version}</div>}
                 </td>
