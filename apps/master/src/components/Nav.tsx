@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import type { Key } from "@/lib/i18n";
 import { useT } from "./I18nProvider";
 import AboutDialog from "./AboutDialog";
@@ -24,6 +24,20 @@ export default function Nav({ version, brand }: { version: string; brand: { text
   const path = usePathname();
   const t = useT();
   const [open, setOpen] = useState(false);
+  const router = useRouter();
+  const searchRef = useRef<HTMLInputElement>(null);
+  // "/" focuses the search (not while typing in a field)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || el?.closest("input, textarea, select, [contenteditable]")) return;
+      e.preventDefault();
+      setOpen(true);
+      searchRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   // close the phone menu after navigating and on Escape
   useEffect(() => setOpen(false), [path]);
   useEffect(() => {
@@ -68,6 +82,17 @@ export default function Nav({ version, brand }: { version: string; brand: { text
               </Link>
             );
           })}
+          <form
+            role="search"
+            className="py-1 md:ml-2 md:py-0"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const q = searchRef.current?.value.trim() ?? "";
+              if (q) router.push(`/search?q=${encodeURIComponent(q)}`);
+            }}
+          >
+            <input ref={searchRef} type="search" name="q" maxLength={100} aria-label={t("nav.search")} placeholder={`${t("nav.search")}  ( / )`} className="input w-full !py-1.5 text-sm md:w-44" data-testid="nav-search" />
+          </form>
           <div className="mt-1 flex flex-wrap items-center gap-1 border-t border-slate-800 pt-2 md:ml-auto md:mt-0 md:border-0 md:pt-0">
             <a href={REPO_URL} target="_blank" rel="noopener noreferrer" className={`${link} text-slate-400 hover:text-white`}>
               <Icon name="question" />{t("nav.help")}

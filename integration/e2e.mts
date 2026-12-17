@@ -177,6 +177,22 @@ try {
     assert.ok(!page.url().includes("host="), "cleared by choosing all hosts");
   });
 
+  await step("global search from the header finds the container on every host and links to its detail page", async () => {
+    await page.goto(MASTER + "/containers?host=");
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(500);
+    await page.keyboard.press("/");
+    await page.waitForFunction(() => document.activeElement?.getAttribute("data-testid") === "nav-search");
+    await page.keyboard.type("host-a-web");
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/\/search\?q=host-a-web/);
+    await page.waitForSelector('[data-testid="search-container"] a:has-text("host-a-web")');
+    await page.click('[data-testid="search-container"] a:has-text("host-a-web")');
+    await page.waitForURL(/\/containers\/\d+\//);
+    await page.goto(MASTER + "/search?q=zzzz-nothing");
+    await page.waitForSelector('[data-testid="search-none"]');
+  });
+
   await step("detail page works and offers only start/stop/restart (plus read-only logs)", async () => {
     await page.goto(MASTER + "/containers");
     await page.click("a:has-text('host-a-db')");
