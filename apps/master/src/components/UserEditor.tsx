@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { userAction } from "@/app/actions";
+import { unlockAccountAction, userAction } from "@/app/actions";
 import ActionForm from "./ActionForm";
 import { useT } from "./I18nProvider";
 import Icon from "./Icon";
@@ -14,6 +14,8 @@ export interface UserData {
   mustChange: boolean;
   groupIds: number[];
   mfa?: boolean;
+  /** minutes until a locked account is free again */
+  lockedMin?: number;
 }
 
 export default function UserEditor({ user, groups }: { user: UserData; groups: { id: number; name: string }[] }) {
@@ -38,6 +40,12 @@ export default function UserEditor({ user, groups }: { user: UserData; groups: {
         <label className="flex items-center gap-2"><input type="checkbox" name="isAdmin" defaultChecked={user.isAdmin} />{t("users.admin")}</label>
         <label className="flex items-center gap-2"><input type="checkbox" name="enabled" defaultChecked={user.enabled} />{t("users.enabled")}</label>
         <label className="flex items-center gap-2"><input type="checkbox" name="mustChange" defaultChecked={user.mustChange} />{t("users.mustChange")}</label>
+        {user.lockedMin !== undefined && (
+          <span className="flex items-center gap-2 rounded-full border border-amber-700 bg-amber-950/60 px-2 py-0.5 text-xs text-amber-300" data-testid="user-locked">
+            {t("users.locked", { n: user.lockedMin })}
+            <button type="button" className="underline hover:text-white" onClick={() => void unlockAccountAction(user.username).then(() => location.reload())}>{t("users.unlock")}</button>
+          </span>
+        )}
         {user.mfa && <span className="rounded-full border border-emerald-700 bg-emerald-950/60 px-2 py-0.5 text-xs text-emerald-300">{t("mfa.userOn")}</span>}
       </div>
       <fieldset>

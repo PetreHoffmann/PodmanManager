@@ -26,6 +26,7 @@ import { getUserByName, authenticateUser, checkUserPassword, deleteUser, listUse
 import { audit } from "@/lib/audit";
 import { MAX_PASSKEYS, addPasskey, consumeChallenge, deleteAllPasskeys, deletePasskey, findPasskey, issueChallenge, listPasskeys, recordPasskeyUse, userHandleFor } from "@/lib/passkeys";
 import { WebAuthnError, b64u, fromB64u, parseClientData, verifyAssertion, verifyRegistration } from "@/lib/webauthn";
+import { clearFailures, lockedUntil, lockSettings, recordFailure, unlockAccount } from "@/lib/lockout";
 import { MFA_COOKIE, createPending, disableMfa, enableMfa, endPending, failPending, generateSecret, getPending, hasMfa, mfaRequired, regenerateRecovery, setMfaRequired, verifySecondFactor } from "@/lib/mfa";
 import { otpauthUrl } from "@/lib/totp";
 import { qrDataUri } from "@/lib/qr";
@@ -64,12 +65,22 @@ export async function setupAction(_: FormState, fd: FormData): Promise<FormState
   redirect("/");
 }
 
+/** Counts a failed password or second factor of a local account; the failure that locks it is logged once. */
+async function countFailure(name: string, kind: "local" | "user"): Promise<void> {
+  const r = recordFailure(name);
+  if (!r.locked) return;
+  const c = lockSettings();
+  await audit({ username: name, kind }, "account.lock", { ok: false, detail: `${c.attempts} failed sign-ins in a row, locked for ${c.minutes} min` });
+  console.warn(`account "${name}" locked for ${c.minutes} min after ${c.attempts} failed sign-ins`);
+}
+
 /** Password was right: with a second factor the sign-in waits for the code, otherwise the session starts. Never returns. */
 async function passwordAccepted(info: SessionInfo): Promise<never> {
   if (hasMfa(info.username)) {
     (await cookies()).set(MFA_COOKIE, createPending(info.username), { httpOnly: true, sameSite: "strict", path: "/", maxAge: 300 });
     redirect("/login/2fa");
   }
+  clearFailures(info.username);
   await startSession(info);
   await audit(info, "login.ok");
   redirect("/");
@@ -81,11 +92,15 @@ export async function loginAction(_: FormState, fd: FormData): Promise<FormState
   const username = s(fd, "username").trim();
   const password = s(fd, "password");
   if (loginBlocked(username)) return { ok: false, message: t("msg.tooMany") };
+  // a locked local account is refused before the password is looked at (the same message as the short throttle)
+  const localName = username.toLowerCase() === LOCAL_ADMIN ? LOCAL_ADMIN : (getUserByName(username)?.username ?? null);
+  if (localName && lockedUntil(localName)) return { ok: false, message: t("msg.tooMany") };
 
   if (username.toLowerCase() === LOCAL_ADMIN) {
     if (await checkAdminPassword(password)) return passwordAccepted(LOCAL_SESSION);
     console.warn(`local login denied: wrong password for "${LOCAL_ADMIN}"`);
     await audit({ username: LOCAL_ADMIN, kind: "local" }, "login.fail", { ok: false, detail: "wrong password" });
+    await countFailure(LOCAL_ADMIN, "local");
   } else if (getUserByName(username)) {
     // a local user of that name never falls through to LDAP
     const r = await authenticateUser(username, password);
@@ -96,6 +111,7 @@ export async function loginAction(_: FormState, fd: FormData): Promise<FormState
       return { ok: false, message: t("msg.noGroup") };
     }
     await audit({ username, kind: "user" }, "login.fail", { ok: false, detail: r.reason === "disabled" ? "disabled" : "wrong password" });
+    if (r.reason === "invalid") await countFailure(localName ?? username, "user");
     console.warn(r.reason === "disabled" ? `local login denied: user "${username}" is disabled` : `local login denied: wrong password for user "${username}"`);
   } else {
     const cfg = loadLdapConfig();
@@ -498,6 +514,19 @@ export async function createPodAction(agentId: number, input: unknown): Promise<
   await audit(session, "pod.create", { target: `${created.data.name} (${created.data.id.slice(0, 12)})`, host: a.hostname });
   revalidatePath("/pods");
   return { ok: true, agentId: a.id, id: created.data.id, name: created.data.name };
+}
+
+/** Lifts the lock of a local account (administrators only). */
+export async function unlockAccountAction(username: unknown): Promise<{ ok: boolean; message: string }> {
+  const session = await requireAuth();
+  const t = await getT();
+  if (session.access !== "all") return { ok: false, message: t("msg.forbidden") };
+  const u = typeof username === "string" ? getUserByName(username) : null;
+  if (!u) return { ok: false, message: t("msg.forbidden") };
+  const was = unlockAccount(u.username);
+  if (was) await audit(session, "account.unlock", { target: u.username });
+  revalidatePath("/settings");
+  return { ok: true, message: t("users.unlocked", { name: u.username }) };
 }
 
 export type KubeImportOutcome = { ok: true; pods: { id: string; name: string; containers: number }[] } | { ok: false; message: string };
@@ -1062,10 +1091,11 @@ export async function mfaLoginAction(_: FormState, fd: FormData): Promise<FormSt
   }
   const name = pending.username;
   const actor = { username: name, kind: name.toLowerCase() === LOCAL_ADMIN ? "local" : "user" };
-  if (loginBlocked(name)) return { ok: false, message: t("msg.tooMany") };
+  if (loginBlocked(name) || lockedUntil(name)) return { ok: false, message: t("msg.tooMany") };
   const r = verifySecondFactor(name, s(fd, "code"));
   if (!r.ok) {
     recordLoginFailure(name);
+    await countFailure(name, actor.kind as "local" | "user");
     const n = failPending(token);
     console.warn(`second factor denied for "${name}" (attempt ${n})`);
     await audit(actor, "login.fail", { ok: false, detail: "invalid code" });
@@ -1085,6 +1115,7 @@ export async function mfaLoginAction(_: FormState, fd: FormData): Promise<FormSt
   endPending(token);
   jar.delete(MFA_COOKIE);
   if (!info) redirect("/login");
+  clearFailures(name);
   await startSession(info);
   await audit(info, "login.ok", { detail: r.via === "recovery" ? "recovery code" : "second factor" });
   redirect("/");

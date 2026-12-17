@@ -43,6 +43,9 @@ Environment=AGENT_TIMEOUT=5
 # Environment=NODE_EXTRA_CA_CERTS=/etc/corp-ca.pem
 # Taeglich eine Kopie der Datenbank in /data/backups, die neuesten N behalten (0 = aus):
 # Environment=BACKUP_KEEP=7
+# Konto-Sperre lokaler Konten: Fehlversuche in Folge und Dauer in Minuten (Standard 10 und 15)
+# Environment=LOGIN_LOCK_ATTEMPTS=10
+# Environment=LOGIN_LOCK_MINUTES=15
 # Audit-Log: Eintraege nach so vielen Tagen loeschen (Standard 365, 0 = nie):
 # Environment=AUDIT_KEEP_DAYS=365
 # Container-Verlaeufe: Minuten im Speicher halten (Standard 60, 0 = aus) und Abfrage-Intervall in Sekunden (Standard 30):

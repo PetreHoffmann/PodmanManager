@@ -4,7 +4,7 @@ import { getDb } from "../database/db";
 import { getConfig } from "./config";
 
 export const AUDIT_ACTIONS = [
-  "login.ok", "login.fail", "login.denied", "login.blocked", "logout", "password.change",
+  "login.ok", "login.fail", "login.denied", "login.blocked", "account.lock", "account.unlock", "logout", "password.change",
   "container.start", "container.stop", "container.restart", "container.create", "container.exec", "container.delete", "pod.delete", "pod.create", "pod.import", "pod.start", "pod.stop", "pod.restart",
   "image.delete", "image.prune", "volume.delete", "volume.prune", "network.delete", "network.prune",
   "host.add", "host.create", "host.token", "host.address", "host.remove", "host.enable", "host.disable", "host.update", "master.update",

@@ -21,6 +21,7 @@ import BackupPanel from "@/components/BackupPanel";
 import UserEditor from "@/components/UserEditor";
 import { AUDIT_ACTIONS, DETAIL_KEYS, filterFrom, isAuditAction, listAudit } from "@/lib/audit";
 import { listUsers } from "@/lib/users";
+import { lockedAccounts } from "@/lib/lockout";
 import { listAgents } from "@/lib/agents";
 import { groupNames, listGroups } from "@/lib/groups";
 import { loadHiddenPatterns } from "@/lib/hidden";
@@ -60,6 +61,7 @@ export default async function Settings({ searchParams }: { searchParams: SP }) {
   const agentOptions = admin ? listAgents().map((a) => ({ id: a.id, label: `${a.agent_id} (${a.hostname})` })) : [];
   const groups = admin ? listGroups() : [];
   const users = admin ? listUsers() : [];
+  const locks = admin ? lockedAccounts() : new Map<string, number>();
   const hiddenText = admin ? loadHiddenPatterns().join("\n") : "";
   const brand = loadBranding();
   const saml = (admin ? loadSamlConfig() : null) ?? EMPTY_SAML;
@@ -194,7 +196,7 @@ export default async function Settings({ searchParams }: { searchParams: SP }) {
           <p className="mb-3 text-xs text-slate-400">{t("users.intro")}</p>
           <div className="space-y-3">
             {users.map((u) => (
-              <UserEditor key={u.id} user={{ ...u, mfa: hasMfa(u.username) }} groups={groups.map((g) => ({ id: g.id, name: g.name }))} />
+              <UserEditor key={u.id} user={{ ...u, mfa: hasMfa(u.username), lockedMin: locks.has(u.username.toLowerCase()) ? Math.max(1, Math.ceil((locks.get(u.username.toLowerCase())! - Date.now()) / 60_000)) : undefined }} groups={groups.map((g) => ({ id: g.id, name: g.name }))} />
             ))}
             <UserEditor key="new" user={{ username: "", isAdmin: false, enabled: true, mustChange: false, groupIds: [] }} groups={groups.map((g) => ({ id: g.id, name: g.name }))} />
           </div>
