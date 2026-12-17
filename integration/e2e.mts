@@ -157,8 +157,10 @@ try {
     await page.goto(MASTER + `/containers?host=${value}`);
     await page.goto(MASTER + "/pods");
     await page.waitForURL(new RegExp(`/pods\\?host=${value}`));
+    await page.waitForFunction((v) => (document.querySelector('select[name="host"]') as HTMLSelectElement | null)?.value === v, value);
     await page.goto(MASTER + "/resources?tab=volumes");
     await page.waitForURL(new RegExp(`host=${value}`));
+    await page.waitForFunction((v) => (document.querySelector('select[name="host"]') as HTMLSelectElement | null)?.value === v, value);
     await page.goto(MASTER + "/containers?host=");
     await page.goto(MASTER + "/pods");
     await page.waitForTimeout(500);
