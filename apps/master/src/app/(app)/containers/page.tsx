@@ -1,3 +1,5 @@
+import HostMemory from "@/components/HostMemory";
+import { Suspense } from "react";
 import Link from "next/link";
 import ContainerActions from "@/components/ContainerActions";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -98,6 +100,7 @@ export default async function Containers({ searchParams }: { searchParams: SP })
 
   return (
     <div className="space-y-4">
+      <Suspense fallback={null}><HostMemory /></Suspense>
       {metricsOn && <AutoRefresh seconds={getConfig().metricsIntervalSec} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold">{t("cont.title")}</h1>
