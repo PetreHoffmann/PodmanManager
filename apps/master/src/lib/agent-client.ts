@@ -1,6 +1,6 @@
 import type { ContainerConfig } from "@agent/podman/config";
 import type { QuadletUnit } from "@agent/systemd/quadlet";
-import type { CreateContainerResult, CreatePodResult, DeleteContainerResult, DeletePodResult, ExecResult, StatsReport, ImageDeleteResult, ImageInfo, ImagePruneResult, NetworkInfo, RemoveResult, VolumeInfo, UpdateInfo, StorageInfo, PodLogs, PodActionResult, PodInfo, ActionResult, ApiResponse, ContainerAction, ContainerInfo, ContainerLogs, AppLogs, HealthInfo } from "../../../../shared/types/index.js";
+import type { KubePlayResult, CreateContainerResult, CreatePodResult, DeleteContainerResult, DeletePodResult, ExecResult, StatsReport, ImageDeleteResult, ImageInfo, ImagePruneResult, NetworkInfo, RemoveResult, VolumeInfo, UpdateInfo, StorageInfo, PodLogs, PodActionResult, PodInfo, ActionResult, ApiResponse, ContainerAction, ContainerInfo, ContainerLogs, AppLogs, HealthInfo } from "../../../../shared/types/index.js";
 import { getConfig } from "./config";
 import { localCall } from "./local-host";
 import { CONTAINER_ID_RE } from "./validate";
@@ -142,4 +142,6 @@ export const agentImagePull = (t: AgentTarget, reference: string) => call<{ id: 
 /** Creates and starts a container; `request` is validated by the agent again (see apps/agent/src/podman/create.ts). */
 /** Creates an empty pod; `request` is validated by the agent again (see apps/agent/src/podman/create.ts). */
 export const agentCreatePod = (t: AgentTarget, request: unknown) => call<CreatePodResult>(t, "POST", "/api/v1/pods", 60, request);
+/** Plays Kubernetes YAML (pods and deployments); the agent checks the text strictly (see apps/agent/src/podman/kube.ts). Can take minutes (image pulls). */
+export const agentKubePlay = (t: AgentTarget, yaml: string) => call<KubePlayResult>(t, "POST", "/api/v1/kube/play", 330, { yaml });
 export const agentCreateContainer = (t: AgentTarget, request: unknown) => call<CreateContainerResult>(t, "POST", "/api/v1/containers", 90, request);

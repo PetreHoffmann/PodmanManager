@@ -1,3 +1,4 @@
+import { kubeBody, type KubePlan } from "./kube.js";
 import type { ContainerAction, ContainerInfo, ContainerStatsRaw, StatsReport, ImageDeleteResult, ImageInfo, ImagePruneResult, LogLine, NetworkInfo, PodInfo, PodLogs, RemoveResult, StorageInfo, VolumeInfo } from "../../../../shared/types/index.js";
 import { PodmanClient, PodmanError, TOO_LARGE_MESSAGE, type PodmanResponse } from "./client.js";
 import { parseLogStream } from "./logs.js";
@@ -788,6 +789,54 @@ export class PodmanService {
     const id = str(rec(json(res)).Id);
     if (!/^[a-f0-9]{64}$/.test(id)) throw new PodmanError("PODMAN_API_ERROR", "Podman did not report a pod id");
     return { id, name: req.name };
+  }
+
+  /**
+   * Plays a checked Kubernetes plan (see kube.ts) like `podman kube play`: pods and their containers are created and
+   * started. A name that is already taken is refused, nothing is replaced. If Podman fails halfway, the pods this
+   * call created are removed again.
+   */
+  async playKube(plan: KubePlan): Promise<{ pods: { id: string; name: string; containers: number }[] }> {
+    await this.client.checkSocket();
+    const lp = await this.libpod();
+    const before = await this.listPods();
+    const taken = new Set(before.map((p) => p.name));
+    for (const p of plan.pods) {
+      const clash = p.kind === "Pod" ? taken.has(p.name) : before.some((x) => x.name === `${p.name}-pod` || x.name.startsWith(`${p.name}-pod-`));
+      if (clash) throw new PodmanError("NAME_IN_USE", `A pod for "${p.name}" already exists`, 409);
+    }
+    const known = new Set(before.map((p) => p.id));
+    const cleanup = async () => {
+      const after = await this.listPods().catch(() => [] as PodInfo[]);
+      for (const p of after) if (!known.has(p.id)) await this.client.call("DELETE", `${lp}/pods/${p.id}?force=true`, { timeoutMs: 60_000 }).catch(() => undefined);
+    };
+    let res;
+    try {
+      res = await this.client.call("POST", `${lp}/play/kube?start=true`, { text: { body: kubeBody(plan), contentType: "application/x-yaml" }, timeoutMs: 300_000 });
+    } catch (e) {
+      await cleanup();
+      throw e;
+    }
+    if (res.status !== 200) {
+      await cleanup();
+      if (res.status === 409 || /already (exists|in use)|name .*is in use/i.test(res.body.toString("utf8").slice(0, 2000))) throw new PodmanError("NAME_IN_USE", "A pod or container with this name already exists", 409);
+      throw new PodmanError("PODMAN_API_ERROR", upstreamMessage(res), res.status);
+    }
+    const out = rec(json(res));
+    const errors: string[] = [];
+    const created: { id: string; containers: number }[] = [];
+    for (const p of Array.isArray(out.Pods) ? out.Pods : []) {
+      const o = rec(p);
+      const id = str(o.ID);
+      if (/^[a-f0-9]{64}$/.test(id)) created.push({ id, containers: Array.isArray(o.Containers) ? o.Containers.length : 0 });
+      for (const e of Array.isArray(o.ContainerErrors) ? o.ContainerErrors : []) if (typeof e === "string") errors.push(e.slice(0, 200));
+    }
+    if (errors.length > 0 || created.length === 0) {
+      await cleanup();
+      throw new PodmanError("PODMAN_API_ERROR", errors.length ? errors.slice(0, 3).join("; ") : "Podman did not create a pod");
+    }
+    const now = await this.listPods();
+    return { pods: created.map((c) => ({ id: c.id, name: now.find((p) => p.id === c.id)?.name ?? c.id.slice(0, 12), containers: c.containers })) };
   }
 
   async listPods(): Promise<PodInfo[]> {

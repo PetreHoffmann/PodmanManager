@@ -1,6 +1,7 @@
 import type { ApiResponse, AppLogLine, ContainerAction } from "../../../../shared/types/index.js";
 import { PodmanError } from "../podman/client.js";
 import { IMAGE_RE, parseCreatePodRequest, parseCreateRequest } from "../podman/create.js";
+import { parseKubeYaml } from "../podman/kube.js";
 import { parseExecRequest } from "../podman/exec.js";
 import { UNIT_RE, type QuadletAction, type SystemdControl } from "../systemd/quadlet.js";
 import type { ExecSettings } from "../config/config.js";
@@ -184,6 +185,16 @@ export function createAgentHandler(deps: HandlerDeps): AgentHandler {
         return reply(200, { ok: true, data: r });
       }
       return failR(404, "NOT_FOUND", "Not found");
+    }
+
+    if (route[0] === "kube" && route.length === 2 && route[1] === "play") {
+      if (method !== "POST") return failR(405, "METHOD_NOT_ALLOWED", "Method not allowed", { Allow: "POST" });
+      const text = typeof body === "object" && body !== null ? (body as { yaml?: unknown }).yaml : undefined;
+      const parsed = parseKubeYaml(text);
+      if (!parsed.ok) return failR(400, "INVALID_PARAM", parsed.message);
+      const r = await podman.playKube(parsed.plan);
+      log.info(`kube play: ${r.pods.map((p) => `${p.name} (${p.id.slice(0, 12)}, ${p.containers} containers)`).join(", ")}`);
+      return reply(201, { ok: true, data: r });
     }
 
     if (route[0] === "pods") {

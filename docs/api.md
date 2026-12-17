@@ -7,7 +7,7 @@ Antwortformat:
 { "ok": true,  "data": { } }
 { "ok": false, "error": { "code": "CONTAINER_NOT_FOUND", "message": "Container not found" } }
 ```
-Container-IDs: Hex, 12–64 Zeichen (`^[a-f0-9]{12,64}$`), sonst `400 INVALID_ID`. Request-Bodys werden ignoriert (max. 1 KB), außer bei den Anlege-Routen (`POST /containers`, `POST /pods`, `POST /images/pull`: JSON, max. 64 KiB).
+Container-IDs: Hex, 12–64 Zeichen (`^[a-f0-9]{12,64}$`), sonst `400 INVALID_ID`. Request-Bodys werden ignoriert (max. 1 KB), außer bei den Anlege-Routen (`POST /containers`, `POST /pods`, `POST /images/pull`: JSON, max. 64 KiB; `POST /kube/play`: JSON, max. 300 KiB).
 
 ## Endpunkte
 | Methode | Pfad | Beschreibung |
@@ -132,6 +132,8 @@ Beim Anlegen eines Containers (`POST /api/v1/containers`) tritt das optionale Fe
 `DELETE /api/v1/containers/<id>` entfernt einen Container → `200 {"id","name","image"}`. Der Agent prüft selbst und lehnt mit `409` ab: Container mit dem Label `PODMAN_SYSTEMD_UNIT` (`MANAGED_BY_SYSTEMD`: ihn verwaltet systemd/Quadlet, die Unit ist zu entfernen), laufende Container (`CONTAINER_RUNNING`) und den Infra-Container eines Pods (`CONTAINER_PROTECTED`). Podman wird ohne `force` und ohne `v` aufgerufen (Volumes bleiben erhalten). `GET /containers` und `GET /containers/:id` liefern `systemdUnit` und `infra`; ältere Agents liefern das Feld nicht (der Master zeigt dann keinen Löschen-Knopf).
 
 ## Pod löschen
+
+`POST /api/v1/kube/play` (JSON `{"yaml": "..."}`, Text max. 128 KiB) legt Pods aus Kubernetes-YAML an und startet sie (wie `podman kube play`) → `201 {"pods":[{"id","name","containers"}]}`. Der Agent liest den Text mit einem eigenen Parser, prüft **jedes Feld** gegen eine Allowlist und gibt an Podman nur ein **bereinigtes JSON-Dokument** weiter, nie den Originaltext. Erlaubt: `kind: Pod` und `Deployment` (insgesamt bis zu 5 Pods), mehrere Dokumente mit `---`, Container mit `image`, `command`, `args`, `env` (nur Textwerte), `ports`, `volumeMounts`, `resources` (`memory`, `cpu`), `securityContext` (nur `capabilities.drop`, `runAsUser`, `runAsGroup`, `runAsNonRoot`, `readOnlyRootFilesystem`, `allowPrivilegeEscalation`, `privileged: false`), Volumes nur als `persistentVolumeClaim` (benanntes Volume) oder `emptyDir`. Abgelehnt mit `400 INVALID_PARAM` und einer Meldung mit Feldpfad: `hostNetwork`/`hostPID`/`hostIPC`, `privileged: true`, `hostPath`, hinzugefügte Capabilities, `valueFrom` (Secrets, ConfigMaps), Annotations, `initContainers`, andere Kinds, unbekannte Felder, YAML-Anker, Aliase und Tags. Ein vorhandener Pod gleichen Namens wird nie ersetzt (`409 NAME_IN_USE`). Schlägt Podman auf halbem Weg fehl, entfernt der Agent die in diesem Aufruf angelegten Pods wieder.
 
 `DELETE /api/v1/pods/<id>` entfernt einen Pod → `200 {"id","name","containers":[...]}` (die Namen der mitgelöschten Container ohne den Infra-Container). Der Agent entfernt den Pod, seinen **Infra-Container und alle Container im Pod** (wie `podman pod rm`), ohne `force`, Volumes bleiben erhalten. Er lehnt mit `409` ab: Pod oder einer seiner Container trägt das Label `PODMAN_SYSTEMD_UNIT` (`MANAGED_BY_SYSTEMD`) und der Pod läuft oder läuft teilweise (`POD_RUNNING`). Unbekannter Pod → `404 POD_NOT_FOUND`. Leere Pods lassen sich löschen.
 

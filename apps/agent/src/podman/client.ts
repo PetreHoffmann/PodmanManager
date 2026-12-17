@@ -123,16 +123,17 @@ export class PodmanClient {
   }
 
   /** Low-level call. Only invoked with fixed paths built by PodmanService. */
-  call(method: "GET" | "POST" | "DELETE", path: string, opts: { maxBytes?: number; timeoutMs?: number; json?: unknown } = {}): Promise<PodmanResponse> {
+  call(method: "GET" | "POST" | "DELETE", path: string, opts: { maxBytes?: number; timeoutMs?: number; json?: unknown; text?: { body: string; contentType: string } } = {}): Promise<PodmanResponse> {
     const limit = opts.maxBytes ?? MAX_BODY;
-    const payload = opts.json === undefined ? null : Buffer.from(JSON.stringify(opts.json), "utf8");
+    const payload = opts.text ? Buffer.from(opts.text.body, "utf8") : opts.json === undefined ? null : Buffer.from(JSON.stringify(opts.json), "utf8");
+    const contentType = opts.text?.contentType ?? "application/json";
     return new Promise((resolve, reject) => {
       const req = request(
         {
           socketPath: this.socketPath,
           method,
           path,
-          headers: { Host: "d", Accept: "application/json", ...(payload ? { "Content-Type": "application/json", "Content-Length": String(payload.length) } : {}) },
+          headers: { Host: "d", Accept: "application/json", ...(payload ? { "Content-Type": contentType, "Content-Length": String(payload.length) } : {}) },
           timeout: opts.timeoutMs ?? this.timeoutMs,
         },
         (res) => {

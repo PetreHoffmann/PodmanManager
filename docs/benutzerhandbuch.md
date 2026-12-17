@@ -229,6 +229,8 @@ Dort sehen Sie die **enthaltenen Anwendungen** mit ihrem Zustand. Der Eintrag mi
 
 ![Pod erstellen](screenshots/handbuch/18-pod-erstellen.png)
 
+**Kubernetes-YAML importieren (nur Administratoren):** Neben **Pod erstellen** steht der Knopf **YAML importieren**. Wählen Sie den Host, fügen Sie das YAML ein oder laden Sie eine Datei (bis 128 KiB) und klicken Sie auf **Importieren und starten**. PodmanManager legt die Pods mit ihren Containern an (wie `podman kube play`) und startet sie; fehlende Images werden zuerst geladen, das kann Minuten dauern. Erlaubt sind `kind: Pod` und `Deployment` (bis zu 5 Pods, auch mehrere Dokumente mit `---`), Ports, Umgebungsvariablen, benannte Volumes (`persistentVolumeClaim`) und `emptyDir`, Speicher- und CPU-Limits. **Abgelehnt** wird mit einer Meldung, die das Feld nennt: privilegierte Container, Host-Netzwerk, Host-Pfade, zusätzliche Capabilities, Secrets, ConfigMaps und Annotations. Ein vorhandener Pod gleichen Namens wird **nie ersetzt**. Das Kube-YAML aus der Vorschau des Container-Formulars lässt sich so wieder einspielen.
+
 ## 8. Images: die Programmpakete
 
 Unter **Ressourcen** finden Sie drei Reiter: **Images**, **Netzwerke** und **Volumes**. Netzwerke verbinden Container untereinander (Name, Subnetz, welche laufenden Container angeschlossen sind); Volumes sind die gespeicherten Daten der Anwendungen (Größe, „In Benutzung“ oder „Unbenutzt“). Alle drei sind für Sie nur zum Ansehen; Administratoren dürfen Unbenutztes löschen. Ein **Image** ist das „Programmpaket“, aus dem ein Container gestartet wird. Unter **Images** sehen Sie, welche Pakete auf den Rechnern Ihrer Gruppe liegen:
