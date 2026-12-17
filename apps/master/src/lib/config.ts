@@ -22,6 +22,9 @@ export function getConfig() {
     metricsKeepMin: num("METRICS_KEEP_MIN", 60, 0, 1440),
     metricsIntervalSec: num("METRICS_INTERVAL", 30, 5, 3600),
     backupKeep: num("BACKUP_KEEP", 0, 0, 365),
+    /** failed sign-ins in a row (password or second factor) that lock a local account, and for how long */
+    lockAttempts: num("LOGIN_LOCK_ATTEMPTS", 10, 3, 100),
+    lockMinutes: num("LOGIN_LOCK_MINUTES", 15, 1, 1440),
   };
 }
 

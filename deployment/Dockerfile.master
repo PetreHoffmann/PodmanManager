@@ -27,6 +27,7 @@ WORKDIR /app
 COPY --from=build /app/apps/master/.next/standalone ./
 COPY --from=build /app/apps/master/.next/static ./apps/master/.next/static
 COPY --from=build /app/apps/master/scripts/reset-2fa.mjs /app/reset-2fa.mjs
+COPY --from=build /app/apps/master/scripts/unlock-account.mjs /app/unlock-account.mjs
 RUN mkdir /data && chown node:node /data
 USER node
 VOLUME /data

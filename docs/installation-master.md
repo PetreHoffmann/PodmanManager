@@ -300,6 +300,14 @@ podman exec podmanmanager-master node /app/reset-2fa.mjs admin
 
 Danach genügt das Passwort, und der zweite Faktor lässt sich neu einrichten. Der Eingriff steht im Audit-Log (Benutzer „host“).
 
+**Konto-Sperre:** Nach `LOGIN_LOCK_ATTEMPTS` aufeinanderfolgenden Fehlversuchen (Passwort oder zweiter Faktor; Standard 10, erlaubt 3–100) wird ein lokales Konto für `LOGIN_LOCK_MINUTES` Minuten gesperrt (Standard 15, erlaubt 1–1440) und ist danach von selbst wieder frei. Administratoren entsperren Benutzer im Reiter *Lokale Benutzer*; das Konto `admin` entsperrt, wer Zugriff auf den Container hat:
+
+```bash
+podman exec podmanmanager-master node /app/unlock-account.mjs admin
+```
+
+Der Eingriff steht im Audit-Log (Benutzer „host“, `account.unlock`).
+
 ## Passkeys (Anmeldung ohne Passwort)
 
 `admin` und lokale Benutzer können unter *Einstellungen → Allgemein → Passkeys* beliebig viele (bis 10) Passkeys anlegen: Fingerabdruck, Gesicht, PIN, Sicherheitsschlüssel (FIDO2) oder die Passkey-Verwaltung von Betriebssystem und Passwortmanager. Auf der Anmeldeseite erscheint dann der Knopf **Mit Passkey anmelden**, ohne Benutzername und Passwort. Der Passkey verlangt Nutzerverifikation (Fingerabdruck, PIN, ...) und zählt deshalb als beide Faktoren: auch bei eingeschaltetem TOTP und bei „Zweiten Faktor verlangen“ entfällt dann der Code. Die Anmeldung mit Passwort bleibt bestehen (mit zweitem Faktor, falls eingerichtet).

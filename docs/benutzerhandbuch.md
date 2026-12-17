@@ -53,7 +53,7 @@ Oben rechts können Sie schon hier die **Sprache** wählen (Flaggen).
 
 Gut zu wissen:
 
-- Nach **mehreren falschen Eingaben innerhalb einer Minute** erscheint „Zu viele Fehlversuche. Bitte in einer Minute erneut versuchen.“ Warten Sie kurz und versuchen Sie es noch einmal.
+- Nach **mehreren falschen Eingaben innerhalb einer Minute** erscheint „Zu viele Fehlversuche. Bitte in einer Minute erneut versuchen.“ Warten Sie kurz und versuchen Sie es noch einmal. Nach **10 Fehlversuchen in Folge** (falsches Passwort oder falscher Code des zweiten Faktors) wird ein **lokales Konto für 15 Minuten gesperrt** und ist danach von selbst wieder frei; dieselbe Meldung erscheint dann auch mit richtigem Passwort. Administratoren sehen die Sperre im Reiter *Lokale Benutzer* („gesperrt, noch … Min.“) und heben sie mit **Entsperren** auf.
 - Wenn „Benutzername oder Passwort ungültig“ erscheint, obwohl Sie sicher sind: Fragen Sie Ihren Administrator, ob Ihr Konto für PodmanManager freigeschaltet ist.
 - Wenn Sie sich per **SSO** erfolgreich anmelden, aber eine Meldung wie „Ihr Konto gehört zu keiner Gruppe“ erscheint, ist Ihr Konto noch keiner Gruppe zugeordnet. Der Administrator muss das einrichten. Erscheint stattdessen eine Fehlerseite des Unternehmens, melden Sie dem Administrator die genaue Meldung und die Uhrzeit.
 - Aus Sicherheitsgründen werden Sie nach **8 Stunden automatisch abgemeldet** und müssen sich neu anmelden.
@@ -307,7 +307,7 @@ Fehlt Ihnen etwas davon, wenden Sie sich an Ihren Administrator.
 
 | Problem | Was Sie tun können |
 |---|---|
-| Ich kann mich nicht anmelden | Benutzernamen und Passwort wie im Firmennetz verwenden, oder **Mit SSO anmelden** versuchen, falls vorhanden. Bei „Zu viele Fehlversuche“ eine Minute warten. Hilft das nicht: Administrator fragen, ob Ihr Konto freigeschaltet ist. |
+| Ich kann mich nicht anmelden | Benutzernamen und Passwort wie im Firmennetz verwenden, oder **Mit SSO anmelden** versuchen, falls vorhanden. Bei „Zu viele Fehlversuche“ eine Minute warten; nach vielen Fehlversuchen ist das Konto bis zu 15 Minuten gesperrt (ein Administrator kann es entsperren). Hilft das nicht: Administrator fragen, ob Ihr Konto freigeschaltet ist. |
 | Ich sehe einen Rechner nicht, den ich erwarte | Er ist nicht für Ihre Gruppe freigegeben. Administrator bitten, Ihre Gruppe zu erweitern. Danach neu anmelden oder die Seite neu laden. |
 | Ich sehe eine Anwendung nicht | Sie kann für Sie ausgeblendet sein. Wenden Sie sich an den Administrator. |
 | Die Anzeige ist nicht aktuell | Seite neu laden (**F5**). Die Seiten aktualisieren sich nicht von selbst. |
