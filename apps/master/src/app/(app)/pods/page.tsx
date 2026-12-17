@@ -68,7 +68,7 @@ export default async function Pods({ searchParams }: { searchParams: SP }) {
       <form className="flex flex-wrap gap-2" method="get">
         {sort && <input type="hidden" name="sort" value={sort.key} />}
         {sort && <input type="hidden" name="dir" value={sort.dir} />}
-        <select name="host" defaultValue={host} className="input w-auto">
+        <select key={host} name="host" defaultValue={host} className="input w-auto">
           <option value="">{t("cont.allHosts")}</option>
           {hosts.map((h) => <option key={h.agent.id} value={h.agent.id}>{h.agent.agent_id} ({h.agent.hostname})</option>)}
         </select>
