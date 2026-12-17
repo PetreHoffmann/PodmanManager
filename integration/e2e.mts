@@ -151,6 +151,20 @@ try {
     assert.equal(h1.state.get(id("a")), "running");
   });
 
+  await step("the host filter is remembered in this tab (pods, resources) until \"all hosts\" is chosen", async () => {
+    await page.goto(MASTER + "/containers");
+    const value = await page.locator('select[name="host"] option:not([value=""])').first().getAttribute("value");
+    await page.goto(MASTER + `/containers?host=${value}`);
+    await page.goto(MASTER + "/pods");
+    await page.waitForURL(new RegExp(`/pods\\?host=${value}`));
+    await page.goto(MASTER + "/resources?tab=volumes");
+    await page.waitForURL(new RegExp(`host=${value}`));
+    await page.goto(MASTER + "/containers?host=");
+    await page.goto(MASTER + "/pods");
+    await page.waitForTimeout(500);
+    assert.ok(!page.url().includes("host="), "cleared by choosing all hosts");
+  });
+
   await step("detail page works and offers only start/stop/restart (plus read-only logs)", async () => {
     await page.goto(MASTER + "/containers");
     await page.click("a:has-text('host-a-db')");

@@ -1,3 +1,5 @@
+import HostMemory from "@/components/HostMemory";
+import { Suspense } from "react";
 import Link from "next/link";
 import ContainerActions from "@/components/ContainerActions";
 import ContainerDelete from "@/components/ContainerDelete";
@@ -57,6 +59,7 @@ export default async function Pods({ searchParams }: { searchParams: SP }) {
 
   return (
     <div className="space-y-4">
+      <Suspense fallback={null}><HostMemory /></Suspense>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold">{t("pods.title")}</h1>
         {session.access === "all" && <Link href="/pods/new" className="btn btn-primary !px-3 !py-1.5 text-sm" data-testid="create-pod-btn"><Icon name="plus-circle" />{t("crp.btn")}</Link>}

@@ -145,7 +145,7 @@ Ein **Container** ist eine einzelne Anwendung (zum Beispiel ein Webserver oder e
 - **Gestartet** – wann die Anwendung zuletzt gestartet wurde (Zeiten in UTC, siehe Hinweis bei den Logs). Wann sie angelegt wurde, steht im **Tooltip** am Namen.
 - **Aktionen** – **Start**, **Stopp**, **Neustart**.
 
-**Filtern:** Über der Liste können Sie nach **Host**, **Status** und **Containername** filtern. Wählen Sie etwas aus oder tippen Sie einen Namen (ein Teil genügt) und klicken Sie auf **Filtern**.
+**Filtern:** Über der Liste können Sie nach **Host**, **Status** und **Containername** filtern. Wählen Sie etwas aus oder tippen Sie einen Namen (ein Teil genügt) und klicken Sie auf **Filtern**. Der gewählte **Host** wird für die Listen **Container**, **Pods** und **Ressourcen** in diesem Browser-Tab gemerkt, bis Sie **Alle Hosts** wählen; er verschwindet, wenn Sie den Tab oder den Browser schließen. Ein Link mit ausdrücklichem Host (etwa die Agent-ID in der Host-Liste) hat Vorrang.
 
 **Sortieren:** Ein Klick auf eine Spaltenüberschrift sortiert die Liste (siehe [Kapitel 3](#3-die-oberfläche-im-überblick)). Nach **Status** stehen laufende Anwendungen zuerst, nach **CPU** oder **RAM** aufsteigend die mit der niedrigsten Last zuerst (absteigend die mit der höchsten); Anwendungen ohne Pod oder ohne Messwert stehen am Ende.
 

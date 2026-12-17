@@ -1,3 +1,5 @@
+import HostMemory from "@/components/HostMemory";
+import { Suspense } from "react";
 import Link from "next/link";
 import { getT } from "@/lib/lang";
 import { groupNames } from "@/lib/groups";
@@ -24,6 +26,7 @@ export default async function Resources({ searchParams }: { searchParams: SP }) 
 
   return (
     <div className="space-y-4">
+      <Suspense fallback={null}><HostMemory /></Suspense>
       <h1 className="text-xl font-semibold">{t("res.title")}</h1>
       {session.access === "groups" && <p className="text-xs text-slate-400">{t("scope.note", { groups: groupNames(session).join(", ") || "—" })}</p>}
       <nav aria-label={t("res.tabs")} className="-mx-4 overflow-x-auto overflow-y-hidden border-b border-slate-800 px-4 md:mx-0 md:px-0">
