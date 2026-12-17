@@ -12,9 +12,11 @@ export type { Logger };
 
 const MAX_BODY_BYTES = 1024;
 /** The only requests with a JSON body: creating a container and pulling an image. */
-const BODY_ROUTES = new Set(["/api/v1/containers", "/api/v1/pods", "/api/v1/images/pull"]);
+const BODY_ROUTES = new Set(["/api/v1/containers", "/api/v1/pods", "/api/v1/images/pull", "/api/v1/kube/play"]);
 const EXEC_ROUTE_RE = /^\/api\/v1\/containers\/[a-f0-9]{12,64}\/exec$/;
 const MAX_JSON_BYTES = 64 * 1024;
+/** a Kubernetes file may be larger (the text is limited again to 128 KiB, JSON escaping can double it) */
+const MAX_KUBE_JSON_BYTES = 300 * 1024;
 
 function send(res: ServerResponse, status: number, body: ApiResponse<unknown>, extra?: Record<string, string>): void {
   const payload = JSON.stringify(body);
@@ -69,7 +71,7 @@ export function createAgentServer(cfg: AgentConfig, podman: PodmanService, log: 
       const url = new URL(req.url ?? "/", "http://agent");
       const trimmed = url.pathname.replace(/\/+$/, "");
       const jsonRoute = req.method === "POST" && (BODY_ROUTES.has(trimmed) || EXEC_ROUTE_RE.test(trimmed));
-      const raw = await readBody(req, jsonRoute ? MAX_JSON_BYTES : MAX_BODY_BYTES);
+      const raw = await readBody(req, jsonRoute ? (trimmed === "/api/v1/kube/play" ? MAX_KUBE_JSON_BYTES : MAX_JSON_BYTES) : MAX_BODY_BYTES);
       if (!raw.ok) return fail(res, 413, "BODY_TOO_LARGE", "Request body too large");
       let body: unknown;
       if (jsonRoute) {

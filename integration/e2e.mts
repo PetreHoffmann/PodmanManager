@@ -30,6 +30,7 @@ async function startHost(name: string, ids: string[], port = 0, reuse?: Host): P
   const names: Record<string, string> = { [ids[0]]: `${name}-web`, [ids[1]]: `${name}-db` };
   const send = (res: import("node:http").ServerResponse, s: number, b?: unknown) => { res.writeHead(s, { "Content-Type": "application/json" }); res.end(b === undefined ? undefined : JSON.stringify(b)); };
   const item = (id: string) => ({ Id: id, Names: [names[id]], Image: "docker.io/library/nginx", State: state.get(id), Created: "2025-01-01T00:00:00Z", StartedAt: 0 });
+  const kubePods: unknown[] = [];
   const podman = reuse?.podman ?? createServer(realisticPodman((req, res) => {
     const u = req.url ?? "";
     let m: RegExpExecArray | null;
@@ -39,6 +40,15 @@ async function startHost(name: string, ids: string[], port = 0, reuse?: Host): P
     if ((m = /^\/libpod\/containers\/([a-f0-9]+)\/json$/.exec(u)) && state.has(m[1]!)) return send(res, 200, { Id: m[1], Name: names[m[1]!], ImageName: "nginx", Created: "2025-01-01T00:00:00Z", State: { Status: state.get(m[1]!) } });
     if ((m = /^\/libpod\/containers\/([a-f0-9]+)\/(start|stop|restart)/.exec(u)) && state.has(m[1]!)) { state.set(m[1]!, m[2] === "stop" ? "exited" : "running"); return send(res, 204); }
     if (req.method === "DELETE" && (m = /^\/libpod\/containers\/([a-f0-9]+)\?force=false&v=false$/.exec(u)) && state.has(m[1]!)) { state.delete(m[1]!); ids.splice(ids.indexOf(m[1]!), 1); return send(res, 200, [{ Id: m[1] }]); }
+    if (u === "/libpod/pods/json") return send(res, 200, kubePods);
+    if (req.method === "POST" && u === "/libpod/play/kube?start=true") {
+      req.resume();
+      req.on("end", () => {
+        kubePods.push({ Id: "9".repeat(64), Name: "imported", Status: "Running", Created: "2025-01-01T00:00:00Z", InfraId: "8".repeat(64), Labels: {}, Containers: [] });
+        send(res, 200, { Pods: [{ ID: "9".repeat(64), Containers: ["7".repeat(64)], ContainerErrors: [] }] });
+      });
+      return;
+    }
     if (req.method === "POST" && u.startsWith("/libpod/images/pull")) return send(res, 200, { id: "f".repeat(64), images: ["f".repeat(64)] });
     if (req.method === "POST" && u === "/libpod/containers/create") {
       const nid = "e".repeat(64);
@@ -213,6 +223,18 @@ try {
     await page.click("button:has-text('Create and start')");
     await page.waitForSelector("[data-testid=create-result]");
     assert.equal(h1.state.get("e".repeat(64)), "running", "created and started on the first host");
+  });
+
+  await step("admin imports Kubernetes YAML as a pod; unsafe YAML is refused", async () => {
+    await page.goto(MASTER + "/pods");
+    await page.click("[data-testid=import-pod-btn]");
+    await page.waitForSelector("[data-testid=kube-import]");
+    await page.fill("#kube-yaml", "apiVersion: v1\nkind: Pod\nmetadata:\n  name: imported\nspec:\n  hostNetwork: true\n  containers:\n  - name: web\n    image: docker.io/library/nginx:1.27\n");
+    await page.click("[data-testid=kube-submit]");
+    await page.waitForSelector("[data-testid=kube-error]:has-text('hostNetwork')");
+    await page.fill("#kube-yaml", "apiVersion: v1\nkind: Pod\nmetadata:\n  name: imported\nspec:\n  containers:\n  - name: web\n    image: docker.io/library/nginx:1.27\n");
+    await page.click("[data-testid=kube-submit]");
+    await page.waitForSelector("[data-testid=kube-done]:has-text('imported')");
   });
 
   await step("admin deletes a stopped container; running ones have no delete button", async () => {

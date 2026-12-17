@@ -238,6 +238,11 @@ export interface CreatePodResult {
   name: string;
 }
 
+/** Result of importing Kubernetes YAML (`podman kube play`). */
+export interface KubePlayResult {
+  pods: { id: string; name: string; containers: number }[];
+}
+
 /** Result of creating (and starting) a container. */
 export interface CreateContainerResult {
   id: string;

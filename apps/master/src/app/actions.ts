@@ -3,7 +3,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { agentImageDelete, agentImagePrune, agentNetworkDelete, agentNetworks, agentVolumeDelete, agentVolumes, agentPeerInfo, agentSelfInfo, agentPeerStart, agentUpdateStart, agentAction, agentAppLogs, agentInspect, agentLogs, agentPod, agentPodAction, agentPodLogs, agentCreateContainer, agentContainerDelete, agentPodDelete, agentQuadletAction, agentCreatePod, agentExec, agentHealth, agentImagePull, agentPods } from "@/lib/agent-client";
+import { agentImageDelete, agentImagePrune, agentNetworkDelete, agentNetworks, agentVolumeDelete, agentVolumes, agentPeerInfo, agentSelfInfo, agentPeerStart, agentUpdateStart, agentAction, agentAppLogs, agentInspect, agentLogs, agentPod, agentPodAction, agentPodLogs, agentCreateContainer, agentContainerDelete, agentPodDelete, agentQuadletAction, agentCreatePod, agentKubePlay, agentExec, agentHealth, agentImagePull, agentPods } from "@/lib/agent-client";
 import { parseCreatePodRequest, parseCreateRequest } from "@agent/podman/create";
 import { parseExecRequest } from "@agent/podman/exec";
 import { UNIT_RE } from "@agent/systemd/quadlet";
@@ -498,6 +498,31 @@ export async function createPodAction(agentId: number, input: unknown): Promise<
   await audit(session, "pod.create", { target: `${created.data.name} (${created.data.id.slice(0, 12)})`, host: a.hostname });
   revalidatePath("/pods");
   return { ok: true, agentId: a.id, id: created.data.id, name: created.data.name };
+}
+
+export type KubeImportOutcome = { ok: true; pods: { id: string; name: string; containers: number }[] } | { ok: false; message: string };
+
+/** Imports Kubernetes YAML as pods on one host (administrators only). The agent reads and checks the text; the master only limits its size. */
+export async function importKubeAction(agentId: number, yaml: unknown): Promise<KubeImportOutcome> {
+  const session = await requireAuth();
+  const t = await getT();
+  if (session.access !== "all") return { ok: false, message: t("msg.forbidden") };
+  const a = Number.isInteger(agentId) ? getAgent(agentId) : null;
+  if (!a) return { ok: false, message: t("msg.unknownHost") };
+  if (!a.enabled) return { ok: false, message: t("msg.hostDisabled") };
+  const tg = targetFor(a.id);
+  if (!tg) return { ok: false, message: t("msg.noCreds") };
+  if (typeof yaml !== "string" || yaml.trim() === "") return { ok: false, message: t("kube.empty") };
+  if (Buffer.byteLength(yaml, "utf8") > 128 * 1024) return { ok: false, message: t("kube.tooBig") };
+  const r = await agentKubePlay(tg, yaml);
+  if (!r.ok) {
+    await audit(session, "pod.import", { target: a.hostname, host: a.hostname, ok: false, detail: r.code });
+    return { ok: false, message: r.code === "INVALID_PARAM" ? r.message : errText(t, r.code, r.message) };
+  }
+  await audit(session, "pod.import", { target: r.data.pods.map((p) => `${p.name} (${p.id.slice(0, 12)})`).join(", ").slice(0, 300), host: a.hostname });
+  revalidatePath("/pods");
+  revalidatePath("/containers");
+  return { ok: true, pods: r.data.pods };
 }
 
 export async function ldapAction(_: FormState, fd: FormData): Promise<FormState> {
